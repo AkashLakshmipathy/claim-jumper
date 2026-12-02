@@ -21,9 +21,9 @@ import { MapView, type Layer, type Plan } from './MapView';
 import { MapKey, Tutorial } from './Guide';
 import { SheriffEditor } from './SheriffEditor';
 
-const SEEN_KEY = 'claim-jumper:tutorial-seen';
+const SEEN_KEY = 'claim-jumper:coached';
 
-/** Storage can be blocked inside the Reddit frame; then the tutorial simply shows again. */
+/** Storage can be blocked inside the Reddit frame; then the first-dig tips simply show again. */
 const tutorialSeen = (): boolean => {
   try {
     return localStorage.getItem(SEEN_KEY) === '1';
@@ -118,9 +118,27 @@ const Riddle = ({ lines }: { lines: string[] }) => {
   );
 };
 
+/**
+ * One short tip at a time for a first dig, chosen by what the player has done
+ * so far. Replaces a wall of rules: each tip appears when it becomes useful.
+ */
+const coachTip = (picks: number, need: number, layer: Layer, cta: string): string => {
+  if (picks === 0) return 'Read the riddle above, then tap any plot on the map to stake a claim.';
+  if (picks === 1)
+    return 'Gold in a plot is split between everyone who digs it, and thirty locals dig too. A quiet plot can pay more than a rich, crowded one.';
+  if (picks < need)
+    return layer === 'ground'
+      ? 'Tap Assays below to see each plot’s gold on paper. A smudged seal means a forged paper.'
+      : 'Where the riddle ends lies the Mother Lode: 120 gold, under poor-looking ground.';
+  return `Ready. Tap ${cta}. To move a stake, tap it again to pull it.`;
+};
+
 type StakingProps = {
   map: PublicMap;
   hint: string;
+  /** Show step-by-step tips for a first dig. */
+  coach: boolean;
+  onCoachDone: () => void;
   cta: string;
   busy: boolean;
   /** Claims to stake: three, or two after a survey. */
@@ -133,7 +151,7 @@ type StakingProps = {
 };
 
 /** Pick plots on a map. Used for both the practice dig and the real one. */
-const Staking = ({ map, hint, cta, busy, need, signs, survey, onSurvey, onFile }: StakingProps) => {
+const Staking = ({ map, hint, coach, onCoachDone, cta, busy, need, signs, survey, onSurvey, onFile }: StakingProps) => {
   const [picked, setPicked] = useState<number[]>([]);
   const [layer, setLayer] = useState<Layer>('ground');
   const [last, setLast] = useState<number | null>(null);
@@ -159,6 +177,15 @@ const Staking = ({ map, hint, cta, busy, need, signs, survey, onSurvey, onFile }
       <div className="map-wrap">
         <MapView map={map} layer={layer} picks={picks} onTap={tap} signs={signs} plan={plan} />
       </div>
+
+      {coach && !surveying && (
+        <p className="coach" aria-live="polite">
+          <span>{coachTip(picks.length, need, layer, cta)}</span>
+          <button className="link" onClick={onCoachDone}>
+            No more tips
+          </button>
+        </p>
+      )}
 
       {surveying ? (
         <div className="note ask" aria-live="polite">
@@ -188,7 +215,7 @@ const Staking = ({ map, hint, cta, busy, need, signs, survey, onSurvey, onFile }
       ) : (
         <p className="note" aria-live="polite">
           {last === null ? (
-            hint
+            coach ? null : hint
           ) : (
             <>
               <span>
@@ -421,6 +448,8 @@ export const App = () => {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'tutorial' | 'key' | null>(null);
+  // First-dig tips. The full guide stays one tap away on the "?" button.
+  const [coach, setCoach] = useState(() => !tutorialSeen());
 
   const fail = (error: unknown) => setToast(error instanceof Error ? error.message : 'Something went wrong.');
 
@@ -442,8 +471,6 @@ export const App = () => {
         const yesterday = await fetchReveal(s.today - 1).catch(() => null);
         setScreen(yesterday?.myPicks ? { at: 'reveal', reveal: yesterday, next: 'stake' } : { at: 'stake' });
       }
-      // Anyone who has not read the guide on this device sees it once, whatever screen they land on.
-      if (!tutorialSeen()) setSheet('tutorial');
     } catch (error) {
       setScreen({ at: 'error', message: error instanceof Error ? error.message : 'Could not load the map.' });
     }
@@ -490,9 +517,10 @@ export const App = () => {
       setScreen({ at: 'desk', desk: await fetchDesk(), back: screen });
     });
   const help: Help = { onGuide: () => setSheet('tutorial'), onKey: () => setSheet('key') };
-  const closeTutorial = () => {
+  const closeTutorial = () => setSheet(null);
+  const endCoach = () => {
     markTutorialSeen();
-    setSheet(null);
+    setCoach(false);
   };
   const duty = state.duty;
   const showBanner = duty !== null && screen.at !== 'desk' && screen.at !== 'practice';
@@ -550,6 +578,8 @@ export const App = () => {
           <Staking
             map={state.practiceMap}
             hint="Tap 3 plots. Gold in a plot is split between everyone who digs it."
+            coach={coach}
+            onCoachDone={endCoach}
             cta="Dig"
             busy={busy}
             need={CLAIMS_PER_DAY}
@@ -558,6 +588,7 @@ export const App = () => {
             onFile={(picks) =>
               run(async () => {
                 setScreen({ at: 'reveal', reveal: await postPractice(picks), next: 'stake' });
+                endCoach();
               })
             }
           />
@@ -570,6 +601,8 @@ export const App = () => {
           <Staking
             map={map}
             hint={`Tap ${state.claimsNeeded} plots. Crowded plots pay little. ${countdown(state.msLeft)} left today.`}
+            coach={coach}
+            onCoachDone={endCoach}
             cta="File claims"
             busy={busy}
             need={state.claimsNeeded}
@@ -584,6 +617,7 @@ export const App = () => {
             onFile={(picks) =>
               run(async () => {
                 await postClaim(picks);
+                endCoach();
                 // Refetch so the filed screen shows the crowd already on these plots.
                 setState(await fetchState());
                 setScreen({ at: 'filed' });

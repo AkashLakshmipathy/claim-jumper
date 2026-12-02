@@ -188,6 +188,39 @@ h1 {
   color: var(--sepia);
 }
 
+/* First-dig tip: one line at a time, pointing up at the map. */
+.coach {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  background: var(--ink);
+  color: var(--card);
+  border-radius: 3px;
+  padding: 6px 9px;
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+.coach::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  border: 5px solid transparent;
+  border-top: 0;
+  border-bottom-color: var(--ink);
+  transform: translateX(-50%);
+}
+
+.coach .link {
+  flex: none;
+  color: var(--card);
+  opacity: 0.75;
+  font-size: 0.7rem;
+}
+
 .headline {
   font-size: 0.95rem;
   line-height: 1.2;
