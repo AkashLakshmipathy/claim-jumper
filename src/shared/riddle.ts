@@ -121,6 +121,14 @@ export const evaluate = (
         path.push(cellOf(x, y));
       }
     } else {
+      // "Go until you stand on the river" means nothing to someone already on
+      // it: they would walk one stride and stop, which no reader can guess.
+      const here = cellOf(x, y);
+      const onIt =
+        step.feature === 'river'
+          ? isRiver(terrain, here)
+          : isRail(terrain, here);
+      if (onIt) return { ok: false, reason: 'starts on feature' };
       let found = false;
       while (!found) {
         x += dx;

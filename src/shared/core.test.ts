@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateMap, LODE_SIZES, toPublicMap } from './map';
-import { carelessAnswer, evaluate, validate } from './riddle';
+import { carelessAnswer, evaluate, isRail, isRiver, validate } from './riddle';
 import { haulFor, localsCounts, LOCALS, validPicks } from './scoring';
 import { CLAIMS_PER_DAY, PLOTS, type Step, type Terrain } from './types';
 
@@ -151,6 +151,37 @@ describe('riddle', () => {
       land
     );
     expect(offEdge.ok).toBe(false);
+  });
+
+  it('refuses a leg that walks "until the river" from the river itself', () => {
+    // C1 sits on the river in this land; walking south "until the river" would stop at C2.
+    const onRiver = evaluate(
+      [
+        { t: 'start', kind: 'chapel' },
+        { t: 'until', dir: 'W', feature: 'river' },
+        { t: 'until', dir: 'S', feature: 'river' },
+      ],
+      land
+    );
+    expect(onRiver).toEqual({ ok: false, reason: 'starts on feature' });
+  });
+
+  it('never generates a leg that starts on the feature it walks to', () => {
+    for (const day of DAYS) {
+      const { steps, terrain } = generateMap(day);
+      steps.forEach((step, k) => {
+        if (step.t !== 'until' || step.feature === 'edge') return;
+        // Where the walker stands when this leg begins.
+        const before = evaluate(steps.slice(0, k), terrain);
+        expect(before.ok).toBe(true);
+        if (!before.ok) return;
+        const on =
+          step.feature === 'river'
+            ? isRiver(terrain, before.cell)
+            : isRail(terrain, before.cell);
+        expect(on).toBe(false);
+      });
+    }
   });
 
   it('uses the new riddle forms across generated days', () => {

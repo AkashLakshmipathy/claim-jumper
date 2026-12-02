@@ -106,6 +106,8 @@ const RIDDLE_ADVICE: Record<string, string> = {
     'Two landmarks match the first line. Say which one: nearest to, or farthest from, another landmark.',
   'walked off the map': 'The riddle walks off the edge of the map.',
   'never reached': 'One leg never reaches the river or railway it names.',
+  'starts on feature':
+    'A leg says to walk until the river or railway, but it already starts there. Walk off it first.',
   'wrong length': 'The riddle needs two to four legs after the start.',
   'ends at start': 'The riddle ends where it began.',
   'path crosses itself':
