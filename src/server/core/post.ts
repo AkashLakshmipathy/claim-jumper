@@ -11,6 +11,14 @@ export const dayOfPost = async (postId: string | undefined): Promise<number | nu
   return raw === undefined ? null : Number(raw);
 };
 
+const isPostId = (id: string | undefined): id is `t3_${string}` => id?.startsWith('t3_') ?? false;
+
+/** The post this app made for a day, if any. */
+export const postOfDay = async (day: number): Promise<`t3_${string}` | null> => {
+  const id = await redis.get(dayPostKey(day));
+  return isPostId(id) ? id : null;
+};
+
 /**
  * Create the post for today's map. Does nothing if today already has one,
  * so the scheduler and the menu item cannot double-post.
@@ -27,8 +35,6 @@ export const createDailyPost = async (): Promise<{ id: string; created: boolean 
   await redis.set(dayPostKey(day), post.id);
   return { id: post.id, created: true };
 };
-
-const isPostId = (id: string | undefined): id is `t3_${string}` => id?.startsWith('t3_') ?? false;
 
 /** Reddit accepts at most this many flairs per batch call. */
 const FLAIR_BATCH = 100;

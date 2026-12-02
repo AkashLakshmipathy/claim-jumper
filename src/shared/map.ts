@@ -16,7 +16,7 @@ import {
   type Trick,
 } from './types';
 
-export const LODE_GOLD = 120;
+export const LODE_GOLD = 200;
 export const DEFAULT_SHERIFF = 'The Company';
 export const MIN_LANDMARKS = 3;
 export const MAX_LANDMARKS = 6;
@@ -151,9 +151,13 @@ export const buildFromDesign = (day: number, design: Design, sheriff: string): B
     let look: number;
     let assay: { lo: number; hi: number };
     if (trick === 'lode') {
+      // The lode lies too deep for the eye or the assayer. Its surface reads
+      // like any poor or middling plot, chosen afresh each day, so only the
+      // riddle can find it.
       g = LODE_GOLD;
-      look = 1;
-      assay = { lo: 5, hi: 25 };
+      look = pick(rng, [0, 1, 1, 2]);
+      const lo = pick(rng, [0, 5, 10, 15, 20]);
+      assay = { lo, hi: lo + 20 };
     } else if (trick === 'fools') {
       g = 0;
       look = 3;

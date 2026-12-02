@@ -19,6 +19,25 @@ describe('generateMap', () => {
     }
   });
 
+  it('gives no tell on the Mother Lode: its surface varies from day to day', () => {
+    const looks = new Set<string>();
+    for (const day of DAYS) {
+      const map = generateMap(day);
+      const p = map.plots[map.lode];
+      if (p) looks.add(`${p.look}/${p.assayLo}`);
+    }
+    expect(looks.size).toBeGreaterThan(8);
+  });
+
+  it('writes riddles as plain sentences, turns included', () => {
+    const verbThenTurn = /^(Walk|Go|March|Pace off|Keep|Press on|Ride|Push) (bear|swing|turn|hold|carry|double|face|keep your)/;
+    for (const day of DAYS) {
+      for (const line of generateMap(day).riddle) expect(line).not.toMatch(verbThenTurn);
+    }
+    const all = DAYS.flatMap((d) => generateMap(d).riddle).join('\n');
+    expect(all).toMatch(/Bear (left|right) and|Double back and|Swing to your/);
+  });
+
   it('is deterministic', () => {
     expect(generateMap(42)).toEqual(generateMap(42));
     expect(generateMap(42).gold).not.toEqual(generateMap(43).gold);

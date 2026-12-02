@@ -154,15 +154,27 @@ export const carelessAnswer = (
 // ---------------------------------------------------------------------------
 
 const LANDMARK_NAMES: Record<LandmarkKind, readonly string[]> = {
-  graveyard: ['where the quiet folk sleep', 'the garden of stones', 'the last address in town'],
-  chapel: ['the house with the Sunday voice', 'where the bell keeps the hours', 'the roof that points at heaven'],
-  well: ['the eye that never blinks', 'the mouth that drinks the rain', 'where a bucket goes to drown'],
-  gallows: ['the tree that bears one fruit', "the judge's last word", 'where the rope remembers'],
-  mine: ["the mountain's open mouth", 'the door to the dark', 'where daylight waits at the gate'],
-  windmill: ['the giant that waves at no one', 'four arms and never a hand', 'the wheel the wind turns'],
-  saloon: ['where thirst is sold by the glass', 'the doors that swing both ways', 'the loudest roof at night'],
-  tower: ['the barrel on long legs', 'where the engines drink', 'the tank that stands above the steeple'],
+  graveyard: ['where the quiet folk sleep', 'the garden of stones', 'the last address in town', 'where nobody argues', 'the field that grows crosses', 'where the undertaker banks'],
+  chapel: ['the house with the Sunday voice', 'where the bell keeps the hours', 'the roof that points at heaven', 'where sinners take their hats off', 'the house of the long sermon', 'where the parson counts his flock'],
+  well: ['the eye that never blinks', 'the mouth that drinks the rain', 'where a bucket goes to drown', 'the hole that holds the sky', 'where the town comes to wish', 'the throat of cold water'],
+  gallows: ['the tree that bears one fruit', "the judge's last word", 'where the rope remembers', 'the tree no bird will sit in', 'where outlaws take their last step', 'the timber with a short drop'],
+  mine: ["the mountain's open mouth", 'the door to the dark', 'where daylight waits at the gate', 'where the canaries sing their last', 'the hole that ate a fortune', 'where men go down for wages'],
+  windmill: ['the giant that waves at no one', 'four arms and never a hand', 'the wheel the wind turns', 'the mill that counts the breeze', 'the scarecrow made of sails', 'where the wind does the grinding'],
+  saloon: ['where thirst is sold by the glass', 'the doors that swing both ways', 'the loudest roof at night', 'where the piano never rests', 'the house of the crooked deck', 'where wages go on Saturday'],
+  tower: ['the barrel on long legs', 'where the engines drink', 'the tank that stands above the steeple', 'the pot on stilts', 'where the iron horse takes water', 'the tallest drink in town'],
 };
+
+/** An opening line, so the same walk never reads the same twice. */
+const PROLOGUES: readonly string[] = [
+  'Scrawled on a saloon napkin:',
+  'Carved under a bunk in the jailhouse:',
+  'The old prospector’s last words:',
+  'Found sewn inside a dead man’s hat:',
+  'Whispered by the stagecoach driver:',
+  'Burned into a tobacco tin:',
+  'Pinned to the Sheriff’s door:',
+  'Written in a widow’s bible:',
+];
 
 const FEATURE_NAMES: Record<'river' | 'rail', readonly string[]> = {
   river: ['the silver road', 'the road that raises no dust', 'the water that will not wait'],
@@ -170,17 +182,40 @@ const FEATURE_NAMES: Record<'river' | 'rail', readonly string[]> = {
 };
 
 const DIR_NAMES: Record<Dir, readonly string[]> = {
-  N: ['toward the cold star', 'into the north wind'],
-  E: ['toward sunrise', 'to meet the morning'],
-  S: ['toward the noon sun', 'the way the geese go in autumn'],
-  W: ['toward the dying sun', 'after the sunset'],
+  N: ['toward the cold star', 'into the north wind', 'toward the snow country', 'with the noon sun at your back'],
+  E: ['toward sunrise', 'to meet the morning', 'the way the railroad came from', 'with your back to the sunset'],
+  S: ['toward the noon sun', 'the way the geese go in autumn', 'toward the Mexican border', 'with the cold star at your back'],
+  W: ['toward the dying sun', 'after the sunset', 'the way the wagons rolled', 'toward the Pacific'],
+};
+
+/** Turns told from the walker's point of view, after their last heading. */
+const RIGHT: Record<Dir, Dir> = { N: 'E', E: 'S', S: 'W', W: 'N' };
+const LEFT: Record<Dir, Dir> = { N: 'W', W: 'S', S: 'E', E: 'N' };
+const BACK: Record<Dir, Dir> = { N: 'S', S: 'N', E: 'W', W: 'E' };
+const TURN_NAMES = {
+  same: ['hold the same heading', 'carry straight on', 'keep your nose the same way'],
+  right: ['bear right', 'swing to your right', 'turn to your gun hand'],
+  left: ['bear left', 'swing to your left', 'turn away from your gun hand'],
+  back: ['double back', 'turn clean about', 'face the way you came'],
+} as const;
+
+/**
+ * Name a heading by the sky or, now and then, as a turn from the last
+ * heading. A turn makes the reader keep track of which way they face. The
+ * gun hand is the right hand.
+ */
+const turnFrom = (rng: Rng, dir: Dir, prev: Dir | null): string | null => {
+  if (!prev || rng() >= 0.4) return null;
+  const turn =
+    dir === prev ? 'same' : dir === RIGHT[prev] ? 'right' : dir === LEFT[prev] ? 'left' : dir === BACK[prev] ? 'back' : null;
+  return turn ? pick(rng, TURN_NAMES[turn]) : null;
 };
 
 const COUNT_NAMES: Record<number, readonly string[]> = {
-  1: ['a single stride', 'one pace and no more'],
-  2: ['as many paces as a crow has wings', 'a pair of strides'],
-  3: ['as many paces as a stool has legs', 'three strides'],
-  4: ['as many paces as a horse has shoes', 'four strides'],
+  1: ['a single stride', 'one pace and no more', 'as many paces as a man has necks', 'one claim’s width'],
+  2: ['as many paces as a crow has wings', 'a pair of strides', 'as many paces as a shotgun has barrels', 'two claims over'],
+  3: ['as many paces as a stool has legs', 'three strides', 'as many paces as a shell game has shells', 'three claims over'],
+  4: ['as many paces as a horse has shoes', 'four strides', 'as many paces as a wagon has wheels', 'four claims over'],
 };
 
 const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -188,6 +223,8 @@ const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(
 /** Turn riddle steps into verse. The rng only chooses between wordings. */
 export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
   const lines: string[] = [];
+  if (rng() < 0.6) lines.push(pick(rng, PROLOGUES));
+  let prev: Dir | null = null;
   for (const step of steps) {
     if (step.t === 'start') {
       const place = pick(rng, LANDMARK_NAMES[step.kind]);
@@ -201,13 +238,30 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
       }
     } else if (step.t === 'walk') {
       const count = pick(rng, COUNT_NAMES[step.count] ?? [`${step.count} strides`]);
-      lines.push(`${cap(pick(rng, ['walk', 'go', 'march']))} ${pick(rng, DIR_NAMES[step.dir])}, ${count}.`);
+      const turn = turnFrom(rng, step.dir, prev);
+      const verb = pick(rng, ['walk', 'go', 'march', 'pace off']);
+      lines.push(turn ? `${cap(turn)} and ${verb} ${count}.` : `${cap(verb)} ${pick(rng, DIR_NAMES[step.dir])}, ${count}.`);
+      prev = step.dir;
     } else {
       const feature = pick(rng, FEATURE_NAMES[step.feature]);
-      lines.push(`${cap(pick(rng, ['keep', 'press on', 'ride']))} ${pick(rng, DIR_NAMES[step.dir])} until you stand on ${feature}.`);
+      const turn = turnFrom(rng, step.dir, prev);
+      lines.push(
+        turn
+          ? `${cap(turn)} and ${pick(rng, ['keep on', 'press on', 'ride on'])} until you stand on ${feature}.`
+          : `${cap(pick(rng, ['keep', 'press on', 'ride', 'push']))} ${pick(rng, DIR_NAMES[step.dir])} until you stand on ${feature}.`
+      );
+      prev = step.dir;
     }
   }
-  lines.push(pick(rng, ['There the Mother Lode sleeps.', 'Dig where you stand.', 'Under your boots lies the Mother Lode.']));
+  lines.push(
+    pick(rng, [
+      'There the Mother Lode sleeps.',
+      'Dig where you stand.',
+      'Under your boots lies the Mother Lode.',
+      'Sink your shovel there and get rich.',
+      'Stake it before the claim jumpers do.',
+    ])
+  );
   return lines;
 };
 

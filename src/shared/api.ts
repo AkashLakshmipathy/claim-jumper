@@ -8,6 +8,8 @@ export type Me = {
   isNew: boolean;
   /** Lifetime gold from closed days. Sets the player's title and flair. */
   lifetime: number;
+  /** Days this player has filed claims. New features unlock as it grows. */
+  days: number;
 };
 
 export type StateResponse = {
@@ -28,6 +30,10 @@ export type StateResponse = {
    * never guide a pick.
    */
   crowd: number[] | null;
+  /** True gold under each of `myPicks`, shown the moment claims are filed. */
+  myGold: number[] | null;
+  /** True when one of `myPicks` is the Mother Lode. */
+  myLode: boolean;
   /** Yesterday's map, offered to new players as an instant practice dig. */
   practiceMap: PublicMap | null;
   /** Real players who have filed claims on `postDay` so far. */

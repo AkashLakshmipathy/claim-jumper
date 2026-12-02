@@ -31,8 +31,8 @@ export type RequestDeps = {
   /** Day the current post belongs to, or null when unknown. */
   postDay: number | null;
   now: number;
-  /** Posts a comment as the current user on the current post. */
-  comment: (text: string) => Promise<void>;
+  /** Posts a comment as the current user on the post for `day`. */
+  comment: (text: string, day: number) => Promise<void>;
 };
 
 const readPicks = (body: unknown): number[] => {

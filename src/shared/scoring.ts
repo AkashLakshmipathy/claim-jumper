@@ -4,7 +4,7 @@ import { CLAIMS_PER_DAY, PLOTS, plotLabel, type PublicPlot, type SecretMap } fro
 /** Number of computer-played prospectors ("locals") on every map. */
 export const LOCALS = 30;
 /** Locals who have worked out the riddle. */
-const OLD_TIMERS = 2;
+const OLD_TIMERS = 1;
 
 const LOOK_VALUE: readonly number[] = [3, 15, 35, 55];
 
@@ -19,7 +19,9 @@ export const apparentGold = (plot: PublicPlot): number =>
 export const localsCounts = (map: SecretMap): number[] => {
   const rng = mulberry32(hashSeed(`locals-${map.day}`));
   const counts: number[] = Array.from({ length: PLOTS }, () => 0);
-  const weights = map.plots.map((p) => Math.pow(apparentGold(p), 1.6) + 4);
+  // Locals cannot read riddles. They pass over the lode's plain-looking ground
+  // like any dull plot, so solving the riddle is what pays.
+  const weights = map.plots.map((p, cell) => (cell === map.lode ? 4 : Math.pow(apparentGold(p), 1.6) + 4));
 
   for (let i = 0; i < LOCALS; i++) {
     const chosen = new Set<number>();

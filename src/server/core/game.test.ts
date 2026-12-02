@@ -165,7 +165,7 @@ describe('reveal', () => {
     expect(await getReveal(store, ann, 3, at(5))).toEqual(reveal);
   });
 
-  it('scores a practice dig without recording it', async () => {
+  it('scores a practice dig without counting it as a player, and shows it again later', async () => {
     const store = memoryStore();
     const reveal = await practiceDig(store, ann, [0, 1, 2], at(3));
     expect(reveal.practice).toBe(true);
@@ -174,7 +174,20 @@ describe('reveal', () => {
     expect(reveal.myPicks).toEqual([0, 1, 2]);
     const later = await getReveal(store, ann, 2, at(3));
     expect(later.players).toBe(0);
-    expect(later.myPicks).toBeNull();
+    expect(later.practice).toBe(true);
+    expect(later.myPicks).toEqual([0, 1, 2]);
+    expect(later.myHaul).toBe(reveal.myHaul);
+    expect((await getReveal(store, bob, 2, at(3))).myPicks).toBeNull();
+  });
+
+  it('shows the gold under your own plots as soon as you file', async () => {
+    const store = memoryStore();
+    expect((await getState(store, ann, 3, at(3))).myGold).toBeNull();
+    await fileClaim(store, ann, 3, [2, 4, 9], at(3));
+    const map = generateMap(3);
+    const state = await getState(store, ann, 3, at(3));
+    expect(state.myGold).toEqual([map.gold[2], map.gold[4], map.gold[9]]);
+    expect(state.me.days).toBe(1);
   });
 });
 
@@ -229,6 +242,19 @@ describe('sheriff', () => {
     // Two fooled claims at 5 each, plus 40 because nobody real found the lode.
     expect(reveal.sheriffTake).toBe(50);
     expect((await getReveal(store, bob, 3, at(6))).sheriffTake).toBeNull();
+  });
+
+  it('adds the bounty to lifetime gold and keeps the Sheriff’s streak', async () => {
+    const store = await crown();
+    const design = (await getDesk(store, ann, at(4))).design;
+    await submitDesign(store, ann, design, at(4));
+    await fileClaim(store, ann, 4, [10, 11, 12], at(4));
+    await fileClaim(store, bob, 5, [...design.fools, 24 === design.forgedHigh ? 23 : 24], at(5));
+    const before = (await getState(store, ann, 5, at(5))).me;
+    const after = (await getState(store, ann, 6, at(6))).me;
+    // Day 4's haul lands at the start of day 5; day 5's bounty lands at the start of day 6.
+    expect(after.lifetime).toBeGreaterThanOrEqual(before.lifetime + 50);
+    expect(after.streak).toBe(3);
   });
 
   it('rejects broken or tampered designs', async () => {

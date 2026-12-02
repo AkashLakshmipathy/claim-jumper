@@ -1,7 +1,7 @@
 import { context, reddit, redis } from '@devvit/web/server';
 import { buildApi } from '../core/apiRoutes';
 import { GameError } from '../core/game';
-import { dayOfPost } from '../core/post';
+import { dayOfPost, postOfDay } from '../core/post';
 
 export const api = buildApi(async () => {
   const { userId, postId } = context;
@@ -11,10 +11,12 @@ export const api = buildApi(async () => {
     user: userId && name ? { id: userId, name } : null,
     postDay: await dayOfPost(postId),
     now: Date.now(),
-    comment: async (text) => {
-      if (!postId) throw new GameError('Open the game from a post to share.');
+    comment: async (text, day) => {
+      // A result belongs in its own day's thread, wherever the player opened it.
+      const target = (await postOfDay(day)) ?? postId;
+      if (!target) throw new GameError('That day has no post to comment on.');
       // Posted from the player's own account, only when they press Share.
-      await reddit.submitComment({ id: postId, text, runAs: 'USER' });
+      await reddit.submitComment({ id: target, text, runAs: 'USER' });
     },
   };
 });

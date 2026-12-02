@@ -123,7 +123,7 @@ export const MapKey = ({ onClose }: { onClose: () => void }) => (
         <Swatch>
           <AssayTag cell={0} lo={30} hi={50} smudged={false} />
         </Swatch>
-        <span>The true gold lies in this range. A clean ring seal means the paper is honest.</span>
+        <span>The gold near the surface lies in this range. A clean ring seal means the paper is honest. The Mother Lode lies deeper than any assay reaches.</span>
       </li>
       <li>
         <Swatch>
@@ -143,7 +143,7 @@ export const MapKey = ({ onClose }: { onClose: () => void }) => (
       </li>
       <li>
         <Signpost />
-        <span>A sign left by another player. Tap the plot to read it, and check their record.</span>
+        <span>A sign left by another player. Tap the board to read it and check their record. Tapping the board does not stake the plot.</span>
       </li>
     </ul>
   </Sheet>
@@ -207,7 +207,7 @@ const PAGES: readonly Page[] = [
     ),
     text: (
       <>
-        The verse starts at a landmark and walks the map: north, south, east, west, to the river or the railway. Where it ends lies the <strong>Mother Lode: 120 gold</strong>. Its ground looks poor on purpose. Read every word: a careless walk ends on fool&rsquo;s gold.
+        The verse starts at a landmark and walks the map, to the river, the railway, or a number of strides. Some turns are told from where you face: &ldquo;bear left&rdquo;. Where it ends lies the <strong>Mother Lode: 200 gold</strong>. Its ground looks like any other plot. Read every word: a careless walk ends on fool&rsquo;s gold.
       </>
     ),
   },
@@ -225,7 +225,7 @@ const PAGES: readonly Page[] = [
     ),
     text: (
       <>
-        At midnight UTC the dig closes. You see the true gold, how many dug each plot, and your haul. The <strong>richest prospector becomes Sheriff</strong>, and hides the gold for a later day. First, try a practice dig on yesterday&rsquo;s map.
+        The moment you file, you see the gold under your three plots. At midnight UTC the dig closes and the gold is split: you see how many dug each plot, and your haul. The <strong>richest prospector becomes Sheriff</strong>, and hides the gold for a later day. First, try a practice dig on yesterday&rsquo;s map.
       </>
     ),
   },
