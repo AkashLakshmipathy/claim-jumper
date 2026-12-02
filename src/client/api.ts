@@ -4,6 +4,7 @@ import type {
   ErrorResponse,
   PostedResponse,
   Reveal,
+  ShareResponse,
   SignResponse,
   StateResponse,
   SurveyResponse,
@@ -41,5 +42,6 @@ export const postPractice = (picks: number[]): Promise<Reveal> => request('/api/
 export const fetchDesk = (): Promise<DeskResponse> => request('/api/sheriff');
 export const postDesign = (design: Design): Promise<PostedResponse> => request('/api/sheriff', { design });
 export const postSurvey = (cell: number): Promise<SurveyResponse> => request(today('/api/survey'), { cell });
-export const postSign = (cell: number, phrase: number): Promise<SignResponse> =>
+export const postShare = (day: number): Promise<ShareResponse> => request('/api/share', { day });
+export const postSign =(cell: number, phrase: number): Promise<SignResponse> =>
   request(today('/api/sign'), { cell, phrase });

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { createDailyPost } from '../core/post';
+import { dayOf } from '../core/game';
+import { announceDay, createDailyPost } from '../core/post';
 
 export const scheduler = new Hono();
 
@@ -7,6 +8,10 @@ export const scheduler = new Hono();
 scheduler.post('/daily-post', async (c) => {
   try {
     const post = await createDailyPost();
+    // Today's post first, so the results comment can link to it.
+    await announceDay(dayOf(Date.now()) - 1, post.id).catch((error: unknown) =>
+      console.error(`Announcing yesterday failed: ${error}`)
+    );
     return c.json({ status: 'success', postId: post.id, created: post.created }, 200);
   } catch (error) {
     console.error(`Daily post failed: ${error}`);

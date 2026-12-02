@@ -5,7 +5,18 @@ import { createRoot } from 'react-dom/client';
 import type { DeskResponse, Reveal, SignView, StateResponse } from '../shared/api';
 import { PHRASES } from '../shared/signs';
 import { CLAIMS_PER_DAY, plotLabel, type PublicMap, type PublicPlot } from '../shared/types';
-import { fetchDesk, fetchReveal, fetchState, goLive, postClaim, postPractice, postSign, postSurvey } from './api';
+import { titleFor, toNextTitle } from '../shared/titles';
+import {
+  fetchDesk,
+  fetchReveal,
+  fetchState,
+  goLive,
+  postClaim,
+  postPractice,
+  postShare,
+  postSign,
+  postSurvey,
+} from './api';
 import { MapView, type Layer, type Plan } from './MapView';
 import { MapKey, Tutorial } from './Guide';
 import { SheriffEditor } from './SheriffEditor';
@@ -304,7 +315,18 @@ const Filed = ({ state, busy, onPlant, onYesterday }: FiledProps) => {
   );
 };
 
-const RevealView = ({ reveal, action }: { reveal: Reveal; action?: { label: string; run: () => void } | undefined }) => {
+type RevealProps = {
+  reveal: Reveal;
+  action?: { label: string; run: () => void } | undefined;
+  /** Lifetime gold, for the title line. */
+  gold: number;
+  busy: boolean;
+  onShare: () => void;
+};
+
+const RevealView = ({ reveal, action, gold, busy, onShare }: RevealProps) => {
+  const canShare = !reveal.practice && reveal.myHaul !== null && !reveal.shared;
+  const next = toNextTitle(gold);
   const { map, counts, myHaul, myRank, myPicks, players, top, solved, signs } = reveal;
   const foundLode = myPicks?.includes(map.lode) ?? false;
   // Lies first: they are the news.
@@ -324,6 +346,12 @@ const RevealView = ({ reveal, action }: { reveal: Reveal; action?: { label: stri
           </p>
         ) : (
           <p className="haul">You staked no claims that day.</p>
+        )}
+        {!reveal.practice && (
+          <p className="fine">
+            <strong>{titleFor(gold)}</strong> · {gold} gold lifetime
+            {next ? ` · ${next.need} more to ${next.name}` : ''}. Your title shows as flair in the subreddit.
+          </p>
         )}
         <p className="fine">
           Big number: gold in the plot. &divide;: how many dug there. The star marks the Mother Lode; {solved} found it. The dotted trail is the riddle&rsquo;s answer.
@@ -359,11 +387,18 @@ const RevealView = ({ reveal, action }: { reveal: Reveal; action?: { label: stri
           </ol>
         )}
       </section>
-      {action && (
+      {(action || canShare || reveal.shared) && (
         <footer className="controls">
-          <button className="cta wide" onClick={action.run}>
-            {action.label}
-          </button>
+          {(canShare || reveal.shared) && (
+            <button className="cta ghost" disabled={busy || reveal.shared} onClick={onShare}>
+              {reveal.shared ? 'Shared' : 'Share to comments'}
+            </button>
+          )}
+          {action && (
+            <button className="cta wide" onClick={action.run}>
+              {action.label}
+            </button>
+          )}
         </footer>
       )}
     </>
@@ -585,6 +620,16 @@ export const App = () => {
             tag={screen.reveal.practice ? 'Practice dig · results' : `Day ${screen.reveal.day} · results`} help={help} />
           <RevealView
             reveal={screen.reveal}
+            gold={me.lifetime}
+            busy={busy}
+            onShare={() =>
+              void run(async () => {
+                if (screen.at !== 'reveal') return;
+                await postShare(screen.reveal.day);
+                setScreen({ ...screen, reveal: { ...screen.reveal, shared: true } });
+                setToast('Posted to the comments.');
+              })
+            }
             action={
               screen.next === 'stake'
                 ? { label: 'Stake today’s claims', run: () => setScreen({ at: 'stake' }) }

@@ -11,6 +11,7 @@ export type Store = {
   /** Sets the field only if it is absent. Returns 1 if set, 0 if not. */
   hSetNX(key: string, field: string, value: string): Promise<number>;
   hIncrBy(key: string, field: string, value: number): Promise<number>;
+  hDel(key: string, fields: string[]): Promise<number>;
 };
 
 export const memoryStore = (): Store => {
@@ -43,6 +44,11 @@ export const memoryStore = (): Store => {
       const next = Number(hash(key).get(field) ?? 0) + value;
       hash(key).set(field, String(next));
       return next;
+    },
+    hDel: async (key, fields) => {
+      let removed = 0;
+      for (const f of fields) if (hash(key).delete(f)) removed++;
+      return removed;
     },
   };
 };

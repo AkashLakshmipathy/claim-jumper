@@ -5,6 +5,7 @@ import type {
   ErrorResponse,
   PostedResponse,
   Reveal,
+  ShareResponse,
   SignResponse,
   StateResponse,
   SurveyResponse,
@@ -17,6 +18,7 @@ import {
   getState,
   plantSign,
   practiceDig,
+  shareResult,
   submitDesign,
   surveyPlot,
   type User,
@@ -29,6 +31,8 @@ export type RequestDeps = {
   /** Day the current post belongs to, or null when unknown. */
   postDay: number | null;
   now: number;
+  /** Posts a comment as the current user on the current post. */
+  comment: (text: string) => Promise<void>;
 };
 
 const readPicks = (body: unknown): number[] => {
@@ -101,6 +105,14 @@ export const buildApi = (deps: () => Promise<RequestDeps>): Hono => {
     return c.json<SignResponse>(
       await plantSign(store, user, dayFor(c.req.query('live'), postDay), readNumber(body, 'cell'), readNumber(body, 'phrase'), now)
     );
+  });
+
+  api.post('/share', async (c) => {
+    const { store, user, now, comment } = await deps();
+    const day = readNumber(await c.req.json(), 'day');
+    if (!Number.isInteger(day)) throw new GameError('Which day?');
+    await shareResult(store, user, day, now, comment);
+    return c.json<ShareResponse>({ type: 'share', day });
   });
 
   api.get('/sheriff', async (c) => {

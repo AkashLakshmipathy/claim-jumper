@@ -8,7 +8,13 @@ const DAY = 86_400_000;
 const now = LAUNCH_MS + 4 * DAY + 12 * 3_600_000; // Day 5, noon UTC
 const store = memoryStore();
 // An old post from Day 2.
-const api = buildApi(async () => ({ store, user: { id: 't2_ann', name: 'ann' }, postDay: 2, now }));
+const api = buildApi(async () => ({
+  store,
+  user: { id: 't2_ann', name: 'ann' },
+  postDay: 2,
+  now,
+  comment: async () => undefined,
+}));
 
 describe('live flag', () => {
   it('keeps an old post on its own day by default', async () => {

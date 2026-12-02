@@ -1,5 +1,5 @@
-import { reddit, redis } from '@devvit/web/server';
-import { dayOf } from './game';
+import { context, reddit, redis } from '@devvit/web/server';
+import { closeDay, dayOf } from './game';
 
 const postKey = (postId: string): string => `post:${postId}`;
 const dayPostKey = (day: number): string => `day:${day}:post`;
@@ -26,4 +26,41 @@ export const createDailyPost = async (): Promise<{ id: string; created: boolean 
   await redis.set(postKey(post.id), String(day));
   await redis.set(dayPostKey(day), post.id);
   return { id: post.id, created: true };
+};
+
+const isPostId = (id: string | undefined): id is `t3_${string}` => id?.startsWith('t3_') ?? false;
+
+/** Reddit accepts at most this many flairs per batch call. */
+const FLAIR_BATCH = 100;
+
+/**
+ * Wrap up a closed day on Reddit: give every player flair for their title and
+ * lifetime gold, and pin a results comment on that day's post. Safe to run
+ * twice: the comment is only posted the first time. Each step fails alone,
+ * so a subreddit without user flair still gets its results comment.
+ */
+export const announceDay = async (day: number, todayPostId: string): Promise<void> => {
+  const { first, flairs, summary } = await closeDay(redis, day);
+  const subredditName = context.subredditName;
+
+  if (subredditName) {
+    for (let i = 0; i < flairs.length; i += FLAIR_BATCH) {
+      try {
+        await reddit.setUserFlairBatch(subredditName, flairs.slice(i, i + FLAIR_BATCH));
+      } catch (error) {
+        console.error(`Flair for day ${day} failed: ${error}`);
+      }
+    }
+  }
+
+  const postId = await redis.get(dayPostKey(day));
+  if (!first || !isPostId(postId)) return;
+  try {
+    const link = isPostId(todayPostId) ? `https://www.reddit.com/comments/${todayPostId.slice(3)}` : null;
+    const text = link ? `${summary}\n\n[Today's map is up: Day ${day + 1}](${link})` : summary;
+    const comment = await reddit.submitComment({ id: postId, text, runAs: 'APP' });
+    await comment.distinguish(true);
+  } catch (error) {
+    console.error(`Results comment for day ${day} failed: ${error}`);
+  }
 };

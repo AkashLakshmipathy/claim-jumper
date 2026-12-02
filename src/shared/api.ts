@@ -6,6 +6,8 @@ export type Me = {
   streak: number;
   /** True until the player has finished the practice dig or filed a claim. */
   isNew: boolean;
+  /** Lifetime gold from closed days. Sets the player's title and flair. */
+  lifetime: number;
 };
 
 export type StateResponse = {
@@ -65,7 +67,11 @@ export type Reveal = {
   /** The day's top earner, who designs the map two days later. */
   nextSheriff: { name: string; day: number } | null;
   signs: SignVerdict[];
+  /** True once this player has posted this day's result as a comment. */
+  shared: boolean;
 };
+
+export type ShareResponse = { type: 'share'; day: number };
 
 export type ClaimRequest = { picks: number[] };
 export type ClaimResponse = { type: 'claim'; picks: number[]; streak: number };

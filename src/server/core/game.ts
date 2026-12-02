@@ -20,8 +20,10 @@ import {
   type Design,
 } from '../../shared/map';
 import { haulFor, headline, localsCounts, sheriffTake, validPicks } from '../../shared/scoring';
+import { shareText } from '../../shared/share';
 import { signIsTrue, validPhrase } from '../../shared/signs';
-import { CLAIMS_PER_DAY, PLOTS, type SecretMap } from '../../shared/types';
+import { flairText } from '../../shared/titles';
+import { CLAIMS_PER_DAY, PLOTS, plotLabel, type SecretMap } from '../../shared/types';
 import type { Store } from './store';
 
 export type User = { id: string; name: string };
@@ -50,6 +52,7 @@ const signsKey = (day: number): string => `day:${day}:signs`;
 const surveyKey = (day: number): string => `day:${day}:survey`;
 const closedKey = (day: number): string => `day:${day}:closed`;
 const userKey = (id: string): string => `user:${id}`;
+const sharedKey = (day: number): string => `day:${day}:shared`;
 
 /** Most signs sent to a client for one map. */
 const MAX_SIGNS = 60;
@@ -153,6 +156,9 @@ const closedResult = async (store: Store, day: number, map: SecretMap): Promise<
       await store.hIncrBy(userKey(sign.id), 'signs', 1);
       if (sign.truthful) await store.hIncrBy(userKey(sign.id), 'honest', 1);
     }
+    for (const entry of result.entries) {
+      await store.hIncrBy(userKey(entry.id), 'gold', Math.round(entry.haul));
+    }
   }
   return result;
 };
@@ -160,14 +166,15 @@ const closedResult = async (store: Store, day: number, map: SecretMap): Promise<
 const statsOf = async (
   store: Store,
   user: User | null
-): Promise<{ streak: number; last: number | null; practiced: boolean }> => {
-  if (!user) return { streak: 0, last: null, practiced: false };
+): Promise<{ streak: number; last: number | null; practiced: boolean; gold: number }> => {
+  if (!user) return { streak: 0, last: null, practiced: false, gold: 0 };
   const record = await store.hGetAll(userKey(user.id));
   const last = record['last'] === undefined ? null : Number(record['last']);
   return {
     streak: Number(record['streak'] ?? 0),
     last,
     practiced: record['practiced'] === '1',
+    gold: Number(record['gold'] ?? 0),
   };
 };
 
@@ -251,7 +258,7 @@ export const getState = async (
   const alive = stats.last !== null && stats.last >= today - 1;
   return {
     type: 'state',
-    me: { username: user?.name ?? null, streak: alive ? stats.streak : 0, isNew },
+    me: { username: user?.name ?? null, streak: alive ? stats.streak : 0, isNew, lifetime: stats.gold },
     today,
     postDay: day,
     open: day === today,
@@ -332,6 +339,7 @@ const toReveal = (
           ),
     nextSheriff: winner && !practice ? { name: winner.name, day: map.day + SHERIFF_DELAY } : null,
     signs: (result.signs ?? []).map(({ cell, phrase, name, truthful, dug }) => ({ cell, phrase, name, truthful, dug })),
+    shared: false,
   };
 };
 
@@ -348,7 +356,69 @@ export const getReveal = async (
   const index = user ? result.entries.findIndex((e) => e.id === user.id) : -1;
   const entry = index >= 0 ? result.entries[index] : undefined;
   const mine = entry ? { picks: entry.picks, haul: entry.haul, rank: index + 1 } : null;
-  return toReveal(map, result, mine, false, result.counts);
+  const shared = user ? (await store.hGet(sharedKey(day), user.id)) !== undefined : false;
+  return { ...toReveal(map, result, mine, false, result.counts), shared };
+};
+
+/**
+ * Post this player's result for a closed day as a comment, once. `comment`
+ * does the posting, so the core stays free of Reddit.
+ */
+export const shareResult = async (
+  store: Store,
+  user: User | null,
+  day: number,
+  now: number,
+  comment: (text: string) => Promise<void>
+): Promise<void> => {
+  if (!user) throw new GameError('Log in to Reddit to share.');
+  const reveal = await getReveal(store, user, day, now);
+  const text = shareText(reveal);
+  if (!text) throw new GameError('You did not dig that day, so there is nothing to share.');
+  if ((await store.hSetNX(sharedKey(day), user.id, '1')) === 0) throw new GameError('You already shared this day.');
+  try {
+    await comment(text);
+  } catch (error) {
+    // Free the slot so the player can try again.
+    await store.hDel(sharedKey(day), [user.id]);
+    throw error;
+  }
+};
+
+/**
+ * Everything the 00:00 UTC job posts about a closed day: flair for each
+ * player, and a results comment. `first` is true only for the first caller,
+ * so the job can run twice without posting twice.
+ */
+export const closeDay = async (
+  store: Store,
+  day: number
+): Promise<{ first: boolean; flairs: { username: string; text: string }[]; summary: string }> => {
+  const map = await getMap(store, day);
+  const result = await closedResult(store, day, map);
+  const first = (await store.hSetNX(closedKey(day), 'announced', '1')) === 1;
+  const flairs: { username: string; text: string }[] = [];
+  for (const [i, e] of result.entries.entries()) {
+    const gold = Number((await store.hGet(userKey(e.id), 'gold')) ?? 0);
+    flairs.push({ username: e.name, text: flairText(gold, i === 0) });
+  }
+  const winner = result.entries[0];
+  const solved = result.counts[map.lode] ?? 0;
+  const top = result.entries
+    .slice(0, 3)
+    .map((e) => `${e.name} (${e.haul})`)
+    .join(' · ');
+  const lines = [
+    `**Day ${day} is closed.** ${headline(map, result.counts)}`,
+    '',
+    `The Mother Lode lay under **${plotLabel(map.lode)}**. ${solved} digger${solved === 1 ? '' : 's'} found it, locals included.`,
+    result.entries.length > 0
+      ? `${result.entries.length} prospector${result.entries.length === 1 ? '' : 's'} dug. Richest: ${top}.`
+      : 'No prospectors dug this map.',
+  ];
+  if (winner) lines.push('', `u/${winner.name} struck richest and hides the gold on Day ${day + SHERIFF_DELAY}.`);
+  lines.push('', 'Open the post to see every plot, then share your own result below.');
+  return { first, flairs, summary: lines.join('\n') };
 };
 
 /**

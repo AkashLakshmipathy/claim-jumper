@@ -49,6 +49,9 @@ app.route(
     user: { id: 't2_local', name: 'local_prospector' },
     postDay: null,
     now: now(),
+    comment: async (text) => {
+      console.log(`[comment as local_prospector]\n${text}`);
+    },
   }))
 );
 

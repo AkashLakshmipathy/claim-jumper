@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildFromDesign, generateMap, randomDesign } from '../../shared/map';
 import { localsCounts } from '../../shared/scoring';
 import {
+  closeDay,
   dayOf,
   fileClaim,
   GameError,
@@ -11,6 +12,7 @@ import {
   LAUNCH_MS,
   msLeftIn,
   practiceDig,
+  shareResult,
   submitDesign,
 } from './game';
 import { memoryStore } from './store';
@@ -50,6 +52,40 @@ describe('claims', () => {
     const locals = localsCounts(generateMap(3));
     const state = await getState(store, ann, 3, at(3));
     expect(state.crowd).toEqual([(locals[2] ?? 0) + 2, (locals[4] ?? 0) + 1, (locals[9] ?? 0) + 1]);
+  });
+
+  it('adds hauls to lifetime gold and builds flair once a day closes', async () => {
+    const store = memoryStore();
+    await fileClaim(store, ann, 3, [2, 4, 9], at(3));
+    await fileClaim(store, bob, 3, [2, 5, 7], at(3));
+    const reveal = await getReveal(store, ann, 3, at(4));
+    const closed = await closeDay(store, 3);
+    expect(closed.first).toBe(true);
+    expect((await closeDay(store, 3)).first).toBe(false);
+    const state = await getState(store, ann, 4, at(4));
+    expect(state.me.lifetime).toBe(Math.round(reveal.myHaul ?? 0));
+    const winner = closed.flairs[0];
+    expect(winner?.text.startsWith('★ Sheriff')).toBe(true);
+    expect(closed.flairs.every((f) => !f.text.includes(','))).toBe(true);
+    expect(closed.summary).toContain('Day 3 is closed');
+  });
+
+  it('shares a result once, and frees the slot if posting fails', async () => {
+    const store = memoryStore();
+    await fileClaim(store, ann, 3, [2, 4, 9], at(3));
+    const posted: string[] = [];
+    await expect(
+      shareResult(store, ann, 3, at(4), async () => {
+        throw new Error('reddit down');
+      })
+    ).rejects.toThrow('reddit down');
+    await shareResult(store, ann, 3, at(4), async (t) => {
+      posted.push(t);
+    });
+    expect(posted[0]).toContain('Claim Jumper · Day 3');
+    expect((await getReveal(store, ann, 3, at(4))).shared).toBe(true);
+    await expect(shareResult(store, ann, 3, at(4), async () => undefined)).rejects.toThrow(GameError);
+    await expect(shareResult(store, bob, 3, at(4), async () => undefined)).rejects.toThrow(GameError);
   });
 
   it('refuses bad picks, logged-out users, and closed days', async () => {
