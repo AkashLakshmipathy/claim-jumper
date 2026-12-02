@@ -1,0 +1,109 @@
+import { hashSeed, mulberry32 } from './rng';
+import { CLAIMS_PER_DAY, PLOTS, plotLabel, type PublicPlot, type SecretMap } from './types';
+
+/** Number of computer-played prospectors ("locals") on every map. */
+export const LOCALS = 30;
+/** Locals who have worked out the riddle. */
+const OLD_TIMERS = 2;
+
+const LOOK_VALUE: readonly number[] = [3, 15, 35, 55];
+
+/** How rich a plot appears from its evidence alone. */
+export const apparentGold = (plot: PublicPlot): number =>
+  ((LOOK_VALUE[plot.look] ?? 0) + (plot.assayLo + plot.assayHi) / 2) / 2;
+
+/**
+ * Where the locals dig. They follow the evidence, so they crowd the plots
+ * that look rich and fall for the same tricks a hasty player would.
+ */
+export const localsCounts = (map: SecretMap): number[] => {
+  const rng = mulberry32(hashSeed(`locals-${map.day}`));
+  const counts: number[] = Array.from({ length: PLOTS }, () => 0);
+  const weights = map.plots.map((p) => Math.pow(apparentGold(p), 1.6) + 4);
+
+  for (let i = 0; i < LOCALS; i++) {
+    const chosen = new Set<number>();
+    if (i < OLD_TIMERS) chosen.add(map.lode);
+    while (chosen.size < CLAIMS_PER_DAY) {
+      const total = weights.reduce((sum, w, cell) => (chosen.has(cell) ? sum : sum + w), 0);
+      let roll = rng() * total;
+      for (let cell = 0; cell < PLOTS; cell++) {
+        if (chosen.has(cell)) continue;
+        roll -= weights[cell] ?? 0;
+        if (roll <= 0) {
+          chosen.add(cell);
+          break;
+        }
+      }
+    }
+    for (const cell of chosen) counts[cell] = (counts[cell] ?? 0) + 1;
+  }
+  return counts;
+};
+
+export const round1 = (value: number): number => Math.round(value * 10) / 10;
+
+/**
+ * A valid set of picks: exactly `need` different plots on the map. A player
+ * who surveyed a plot stakes one claim fewer.
+ */
+export const validPicks = (picks: readonly number[], need: number = CLAIMS_PER_DAY): boolean =>
+  picks.length === need &&
+  new Set(picks).size === need &&
+  picks.every((p) => Number.isInteger(p) && p >= 0 && p < PLOTS);
+
+/**
+ * Gold a player takes home. `counts` must already include this player on
+ * each plot they picked. Gold on a plot is split evenly between its diggers.
+ */
+export const haulFor = (
+  gold: readonly number[],
+  counts: readonly number[],
+  picks: readonly number[]
+): number =>
+  round1(
+    picks.reduce((sum, cell) => {
+      const diggers = counts[cell] ?? 0;
+      return diggers > 0 ? sum + (gold[cell] ?? 0) / diggers : sum;
+    }, 0)
+  );
+
+/** One-line newspaper headline for a finished day. */
+export const headline = (map: SecretMap, counts: readonly number[]): string => {
+  let rush = 0;
+  for (let cell = 1; cell < PLOTS; cell++) {
+    if ((counts[cell] ?? 0) > (counts[rush] ?? 0)) rush = cell;
+  }
+  const crowd = counts[rush] ?? 0;
+  const gold = map.gold[rush] ?? 0;
+  const onLode = counts[map.lode] ?? 0;
+  if (gold === 0) {
+    return `${crowd} prospectors rushed plot ${plotLabel(rush)} and split nothing at all.`;
+  }
+  if (onLode <= 3) {
+    return `The Mother Lode sat under ${plotLabel(map.lode)}. Only ${onLode} found it.`;
+  }
+  return `The rush at ${plotLabel(rush)}: ${crowd} prospectors split ${gold} gold.`;
+};
+
+export const FOOLED_BOUNTY = 5;
+export const UNSOLVED_BOUNTY = 40;
+
+/**
+ * What a Sheriff earns for a map: a bounty for every real claim that lands on
+ * fool's gold or under a forged-high assay, plus a bonus if no real player
+ * found the Mother Lode. A day with no real players pays nothing.
+ */
+export const sheriffTake = (map: SecretMap, realPicks: readonly (readonly number[])[]): number => {
+  if (realPicks.length === 0) return 0;
+  let fooled = 0;
+  let solved = false;
+  for (const picks of realPicks) {
+    for (const cell of picks) {
+      const trick = map.tricks[cell];
+      if (trick === 'fools' || trick === 'forgedHigh') fooled++;
+      if (cell === map.lode) solved = true;
+    }
+  }
+  return fooled * FOOLED_BOUNTY + (solved ? 0 : UNSOLVED_BOUNTY);
+};

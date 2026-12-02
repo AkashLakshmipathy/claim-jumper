@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import { generateMap, LODE_GOLD, toPublicMap } from './map';
+import { carelessAnswer, evaluate, validate } from './riddle';
+import { haulFor, localsCounts, LOCALS, validPicks } from './scoring';
+import { CLAIMS_PER_DAY, PLOTS, type Step, type Terrain } from './types';
+
+const DAYS = Array.from({ length: 300 }, (_, i) => i - 5);
+
+describe('generateMap', () => {
+  it('builds a complete, valid map for every day', () => {
+    for (const day of DAYS) {
+      const map = generateMap(day);
+      expect(map.plots).toHaveLength(PLOTS);
+      expect(map.gold).toHaveLength(PLOTS);
+      expect(map.terrain.riverX).toHaveLength(5);
+      expect(map.riddle.length).toBeGreaterThanOrEqual(4);
+      expect(map.gold[map.lode]).toBe(LODE_GOLD);
+      expect(Math.max(...map.gold)).toBe(LODE_GOLD);
+    }
+  });
+
+  it('is deterministic', () => {
+    expect(generateMap(42)).toEqual(generateMap(42));
+    expect(generateMap(42).gold).not.toEqual(generateMap(43).gold);
+  });
+
+  it('places exactly the agreed tricks', () => {
+    for (const day of DAYS) {
+      const { tricks } = generateMap(day);
+      const count = (t: string) => tricks.filter((x) => x === t).length;
+      expect(count('lode')).toBe(1);
+      expect(count('fools')).toBe(2);
+      expect(count('vein')).toBe(1);
+      expect(count('forgedHigh')).toBe(1);
+      expect(count('forgedLow')).toBe(1);
+      expect(count('none')).toBe(19);
+    }
+  });
+
+  it('gives every lie a tell and every honest plot none', () => {
+    for (const day of DAYS) {
+      const map = generateMap(day);
+      map.tricks.forEach((trick, cell) => {
+        const plot = map.plots[cell];
+        expect(plot?.pyrite).toBe(trick === 'fools');
+        expect(plot?.smudged).toBe(trick === 'forgedHigh' || trick === 'forgedLow');
+      });
+    }
+  });
+
+  it('never leaks secrets in the public map', () => {
+    const pub = toPublicMap(generateMap(7));
+    expect(Object.keys(pub).sort()).toEqual(['day', 'plots', 'riddle', 'sheriff', 'terrain']);
+    expect(JSON.stringify(pub)).not.toContain('gold');
+  });
+});
+
+describe('riddle', () => {
+  it('always leads to the Mother Lode and nowhere else', () => {
+    for (const day of DAYS) {
+      const map = generateMap(day);
+      const result = validate(map.steps, map.terrain);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.cell).toBe(map.lode);
+        expect(result.path).toEqual(map.path);
+      }
+    }
+  });
+
+  it('never hides the lode on a landmark, the river, or the railway', () => {
+    for (const day of DAYS) {
+      const { lode, terrain } = generateMap(day);
+      expect(terrain.landmarks.some((l) => l.cell === lode)).toBe(false);
+      expect(terrain.riverX[Math.floor(lode / 5)]).not.toBe(lode % 5);
+      expect(Math.floor(lode / 5)).not.toBe(terrain.railY);
+    }
+  });
+
+  it('baits the careless answer when there is one', () => {
+    let baited = 0;
+    for (const day of DAYS) {
+      const map = generateMap(day);
+      const careless = carelessAnswer(map.steps, map.terrain);
+      if (careless !== null && careless !== map.lode) {
+        expect(map.tricks[careless]).toBe('fools');
+        baited++;
+      }
+    }
+    expect(baited).toBeGreaterThan(50);
+  });
+
+  const terrain: Terrain = {
+    riverX: [2, 2, 2, 2, 2],
+    railY: 3,
+    landmarks: [
+      { kind: 'well', cell: 0 },
+      { kind: 'well', cell: 4 },
+      { kind: 'chapel', cell: 5 },
+    ],
+  };
+
+  it('rejects an ambiguous start', () => {
+    const steps: Step[] = [{ t: 'start', kind: 'well' }, { t: 'walk', dir: 'S', count: 1 }];
+    expect(evaluate(steps, terrain).ok).toBe(false);
+  });
+
+  it('resolves twins by a qualifier', () => {
+    const steps: Step[] = [
+      { t: 'start', kind: 'well', pick: { rel: 'nearest', to: 'chapel' } },
+      { t: 'until', dir: 'E', feature: 'river' },
+      { t: 'until', dir: 'S', feature: 'rail' },
+    ];
+    const result = evaluate(steps, terrain);
+    expect(result).toEqual({ ok: true, cell: 17, path: [0, 1, 2, 7, 12, 17] });
+  });
+
+  it('rejects a walk off the map', () => {
+    const steps: Step[] = [
+      { t: 'start', kind: 'chapel' },
+      { t: 'walk', dir: 'W', count: 1 },
+    ];
+    expect(evaluate(steps, terrain).ok).toBe(false);
+  });
+});
+
+describe('scoring', () => {
+  it('gives every local exactly three claims', () => {
+    for (const day of DAYS) {
+      const counts = localsCounts(generateMap(day));
+      expect(counts.reduce((a, b) => a + b, 0)).toBe(LOCALS * CLAIMS_PER_DAY);
+    }
+  });
+
+  it('splits gold evenly between diggers', () => {
+    const gold = Array.from({ length: PLOTS }, () => 0);
+    const counts = Array.from({ length: PLOTS }, () => 0);
+    gold[0] = 60;
+    counts[0] = 30;
+    gold[1] = 20;
+    counts[1] = 1;
+    counts[2] = 5;
+    expect(haulFor(gold, counts, [0, 1, 2])).toBe(22);
+  });
+
+  it('validates picks', () => {
+    expect(validPicks([0, 1, 2])).toBe(true);
+    expect(validPicks([0, 0, 2])).toBe(false);
+    expect(validPicks([0, 1])).toBe(false);
+    expect(validPicks([0, 1, 25])).toBe(false);
+    expect(validPicks([0, 1, 1.5])).toBe(false);
+  });
+
+  it('makes the riddle worth solving and the crowd worth avoiding', () => {
+    let lodeBeatsCrowd = 0;
+    for (const day of DAYS) {
+      const map = generateMap(day);
+      const counts = localsCounts(map);
+      const withMe = (cell: number) => (map.gold[cell] ?? 0) / ((counts[cell] ?? 0) + 1);
+      let busiest = 0;
+      counts.forEach((c, cell) => {
+        if (c > (counts[busiest] ?? 0)) busiest = cell;
+      });
+      if (withMe(map.lode) > withMe(busiest) * 2) lodeBeatsCrowd++;
+    }
+    expect(lodeBeatsCrowd).toBeGreaterThan(DAYS.length * 0.9);
+  });
+});

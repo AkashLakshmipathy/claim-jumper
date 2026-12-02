@@ -1,0 +1,37 @@
+import type {
+  ClaimResponse,
+  DeskResponse,
+  ErrorResponse,
+  PostedResponse,
+  Reveal,
+  SignResponse,
+  StateResponse,
+  SurveyResponse,
+} from '../shared/api';
+import type { Design } from '../shared/map';
+
+const request = async <T>(path: string, body?: unknown): Promise<T> => {
+  const res = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data: T | ErrorResponse = await res.json();
+  if (!res.ok) {
+    const message =
+      typeof data === 'object' && data !== null && 'message' in data && typeof data.message === 'string'
+        ? data.message
+        : `The claims office is not answering (HTTP ${res.status}).`;
+    throw new Error(message);
+  }
+  return data as T;
+};
+
+export const fetchState = (): Promise<StateResponse> => request('/api/state');
+export const fetchReveal = (day: number): Promise<Reveal> => request(`/api/reveal?day=${day}`);
+export const postClaim = (picks: number[]): Promise<ClaimResponse> => request('/api/claim', { picks });
+export const postPractice = (picks: number[]): Promise<Reveal> => request('/api/practice', { picks });
+export const fetchDesk = (): Promise<DeskResponse> => request('/api/sheriff');
+export const postDesign = (design: Design): Promise<PostedResponse> => request('/api/sheriff', { design });
+export const postSurvey = (cell: number): Promise<SurveyResponse> => request('/api/survey', { cell });
+export const postSign = (cell: number, phrase: number): Promise<SignResponse> => request('/api/sign', { cell, phrase });

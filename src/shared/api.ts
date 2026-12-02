@@ -1,0 +1,92 @@
+import type { Design } from './map';
+import type { PublicMap, SecretMap } from './types';
+
+export type Me = {
+  username: string | null;
+  streak: number;
+  /** True until the player has finished the practice dig or filed a claim. */
+  isNew: boolean;
+};
+
+export type StateResponse = {
+  type: 'state';
+  me: Me;
+  today: number;
+  /** The day this post belongs to. */
+  postDay: number;
+  /** True while claims can still be filed on `postDay`. */
+  open: boolean;
+  /** Milliseconds until the current day closes (00:00 UTC). */
+  msLeft: number;
+  map: PublicMap;
+  myPicks: number[] | null;
+  /** Yesterday's map, offered to new players as an instant practice dig. */
+  practiceMap: PublicMap | null;
+  /** Real players who have filed claims on `postDay` so far. */
+  players: number;
+  /** Set when this player won yesterday and so designs the map for `day`. */
+  duty: { day: number; submitted: boolean } | null;
+  /** True when this player designed the map for `postDay` and cannot dig it. */
+  iAmSheriff: boolean;
+  /** Signs other players have planted on this map so far. */
+  signs: SignView[];
+  /** The plot this player surveyed today, with its true gold. */
+  mySurvey: { cell: number; gold: number } | null;
+  /** Claims this player stakes today: three, or two after a survey. */
+  claimsNeeded: number;
+};
+
+export type LeaderRow = { name: string; haul: number };
+
+export type Reveal = {
+  type: 'reveal';
+  day: number;
+  practice: boolean;
+  map: SecretMap;
+  /** Diggers per plot: locals plus real players. */
+  counts: number[];
+  /** Real players that day. */
+  players: number;
+  myPicks: number[] | null;
+  myHaul: number | null;
+  myRank: number | null;
+  top: LeaderRow[];
+  /** Everyone who dug the Mother Lode, locals included. */
+  solved: number;
+  headline: string;
+  /** Gold the Sheriff earned. Null when the game made the map. */
+  sheriffTake: number | null;
+  /** The day's top earner, who designs the map two days later. */
+  nextSheriff: { name: string; day: number } | null;
+  signs: SignVerdict[];
+};
+
+export type ClaimRequest = { picks: number[] };
+export type ClaimResponse = { type: 'claim'; picks: number[]; streak: number };
+export type ErrorResponse = { type: 'error'; message: string };
+
+export type DeskResponse = { type: 'desk'; day: number; design: Design; submitted: boolean };
+export type PostedResponse = { type: 'posted'; day: number };
+
+/** A sign as shown on an open map. `honest` of `total` is the author's record. */
+export type SignView = {
+  cell: number;
+  phrase: number;
+  name: string;
+  honest: number;
+  total: number;
+  mine: boolean;
+};
+
+/** A sign after the reveal: was it true, and how many real players dug there. */
+export type SignVerdict = {
+  cell: number;
+  phrase: number;
+  name: string;
+  truthful: boolean;
+  /** Other real players who dug the sign's plot. */
+  dug: number;
+};
+
+export type SurveyResponse = { type: 'survey'; cell: number; gold: number };
+export type SignResponse = { type: 'sign'; sign: SignView };

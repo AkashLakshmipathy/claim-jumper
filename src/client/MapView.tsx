@@ -1,0 +1,420 @@
+import type { ReactNode } from 'react';
+import { hashSeed, mulberry32 } from '../shared/rng';
+import {
+  H,
+  PLOTS,
+  W,
+  plotLabel,
+  xOf,
+  yOf,
+  type LandmarkKind,
+  type PublicMap,
+  type SecretMap,
+} from '../shared/types';
+
+export type Layer = 'ground' | 'assay';
+
+/** Truth shown on top of the map once a day is over. */
+export type Truth = { map: SecretMap; counts: number[] };
+
+/** What the Sheriff sees while designing: the riddle walk and the tricks. */
+export type Plan = { path: number[]; lode: number | null; marks: { cell: number; label: string }[] };
+
+type Props = {
+  map: PublicMap;
+  layer: Layer;
+  picks: readonly number[];
+  onTap?: ((cell: number) => void) | undefined;
+  truth?: Truth | undefined;
+  plan?: Plan | undefined;
+  /** Plots that carry signs from other players. One entry per sign. */
+  signs?: readonly { cell: number }[] | undefined;
+  /** Hide all evidence and show only the land. */
+  bare?: boolean | undefined;
+};
+
+const CELL = 100;
+const INK = '#2b2118';
+const SEPIA = '#7a5c3a';
+const GOLD = '#d1920f';
+const PYRITE = '#c4a41d';
+const RED = '#a3301f';
+
+const cx = (cell: number): number => xOf(cell) * CELL + CELL / 2;
+const cy = (cell: number): number => yOf(cell) * CELL + CELL / 2;
+
+/** Hand-inked landmark drawings, each inside a 44x44 box centred on 0,0. */
+const GLYPHS: Record<LandmarkKind, ReactNode> = {
+  graveyard: (
+    <>
+      <path d="M-17 14v-12a6 6 0 0 1 12 0v12zM-1 14v-17a6 6 0 0 1 12 0v17zM13 14v-9a4 4 0 0 1 8 0v9z" fill="#efe3c8" />
+      <path d="M-11 0v8M-14 3h6M5 -3v10M2 1h6M-21 14h44" />
+    </>
+  ),
+  chapel: (
+    <>
+      <path d="M-14 16v-16l14 -10l14 10v16zM-4 16v-8a4 4 0 0 1 8 0v8" fill="#efe3c8" />
+      <path d="M0 -10v-10M-4 -16h8" />
+    </>
+  ),
+  well: (
+    <>
+      <path d="M-12 16v-10h24v10z" fill="#efe3c8" />
+      <path d="M-12 6v-14M12 6v-14M-16 -8l16 -9l16 9zM0 -8v8M-12 11h24" />
+      <rect x="-3" y="0" width="6" height="5" fill={INK} />
+    </>
+  ),
+  gallows: (
+    <>
+      <path d="M-12 18v-36h20M-12 -8l10 -10M-18 18h16" />
+      <path d="M8 -18v10" />
+      <ellipse cx="8" cy="-3" rx="4" ry="5" />
+    </>
+  ),
+  mine: (
+    <>
+      <path d="M-18 16l10 -26h16l10 26z" fill="#efe3c8" />
+      <path d="M-9 16v-14h18v14z" fill={INK} />
+      <path d="M-12 2h24M-9 2l-3 14M9 2l3 14" />
+    </>
+  ),
+  windmill: (
+    <>
+      <path d="M-7 18l4 -20h6l4 20z" fill="#efe3c8" />
+      <path d="M0 -4l-15 -13M0 -4l15 -13M0 -4l-13 11M0 -4l13 11" />
+      <circle cx="0" cy="-4" r="2.4" fill={INK} />
+    </>
+  ),
+  saloon: (
+    <>
+      <path d="M-17 16v-22h34v22zM-17 -6v-8h34v8" fill="#efe3c8" />
+      <path d="M-5 16v-12h10v12M0 4v12M-13 -1h5v6h-5zM8 -1h5v6h-5z" />
+    </>
+  ),
+  tower: (
+    <>
+      <path d="M-11 -2v-12q11 -6 22 0v12z" fill="#efe3c8" />
+      <path d="M-9 -2l-5 20M9 -2l5 20M-11 8h22M-12 8l22 -10M12 8l-22 -10M-11 -8h22" />
+    </>
+  ),
+};
+
+/** Smooth river line through one point per row, running off both edges. */
+const riverPath = (riverX: readonly number[]): string => {
+  const pts = riverX.map((x, y) => ({ x: x * CELL + CELL / 2, y: y * CELL + CELL / 2 }));
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  if (!first || !last) return '';
+  let d = `M${first.x} ${-8} L${first.x} ${first.y - 30}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (!a || !b) continue;
+    const midY = (a.y + b.y) / 2;
+    d += ` C${a.x} ${midY} ${b.x} ${midY} ${b.x} ${b.y}`;
+  }
+  return `${d} L${last.x} ${H * CELL + 8}`;
+};
+
+/** Flecks of glitter. Positions are fixed for a given day and plot. */
+const Flecks = ({ day, cell, look, pyrite }: { day: number; cell: number; look: number; pyrite: boolean }) => {
+  const rng = mulberry32(hashSeed(`fleck-${day}-${cell}`));
+  const x0 = xOf(cell) * CELL;
+  const y0 = yOf(cell) * CELL;
+  const color = pyrite ? PYRITE : GOLD;
+  if (look === 0) {
+    // Bare rock: a few dull scratches.
+    return (
+      <g stroke="#9a8a72" strokeWidth="1.6" strokeLinecap="round" opacity="0.75">
+        {[0, 1, 2, 3].map((i) => {
+          const x = x0 + 18 + rng() * 64;
+          const y = y0 + 58 + rng() * 30;
+          return <path key={i} d={`M${x} ${y}l${5 + rng() * 6} ${-3 + rng() * 6}`} />;
+        })}
+      </g>
+    );
+  }
+  const n = [0, 3, 7, 13][look] ?? 0;
+  return (
+    <g>
+      {Array.from({ length: n }, (_, i) => {
+        const x = x0 + 14 + rng() * 72;
+        const y = y0 + 52 + rng() * 38;
+        const r = 1.8 + rng() * (look === 3 ? 3.4 : 2.2);
+        const star = look === 3 && i % 4 === 0;
+        return star ? (
+          <path
+            key={i}
+            d={`M${x} ${y - r * 2.4}L${x + r * 0.6} ${y - r * 0.6}L${x + r * 2.4} ${y}L${x + r * 0.6} ${y + r * 0.6}L${x} ${y + r * 2.4}L${x - r * 0.6} ${y + r * 0.6}L${x - r * 2.4} ${y}L${x - r * 0.6} ${y - r * 0.6}Z`}
+            fill={color}
+            stroke={INK}
+            strokeWidth="0.6"
+          />
+        ) : (
+          <circle key={i} cx={x} cy={y} r={r} fill={color} stroke={INK} strokeWidth="0.5" />
+        );
+      })}
+    </g>
+  );
+};
+
+const AssayTag = ({ cell, lo, hi, smudged }: { cell: number; lo: number; hi: number; smudged: boolean }) => {
+  const x = xOf(cell) * CELL + 12;
+  const y = yOf(cell) * CELL + 54;
+  return (
+    <g>
+      <rect x={x} y={y} width="76" height="34" rx="2" fill="#fbf5e3" stroke={INK} strokeWidth="1.2" transform={`rotate(${(cell % 3) - 1} ${x + 38} ${y + 17})`} />
+      <text x={x + 32} y={y + 23} textAnchor="middle" fontSize="19" fontWeight="700" fill={INK}>
+        {lo}&#8211;{hi}
+      </text>
+      {smudged ? (
+        <path
+          d={`M${x + 62} ${y + 10}q7 -4 9 3q5 6 -2 10q-3 6 -9 2q-7 -2 -4 -9q0 -5 6 -6z`}
+          fill={RED}
+          opacity="0.55"
+        />
+      ) : (
+        <circle cx={x + 65} cy={y + 17} r="6.5" fill="none" stroke={RED} strokeWidth="2" />
+      )}
+    </g>
+  );
+};
+
+const Stake = ({ cell, n }: { cell: number; n: number }) => {
+  const x = xOf(cell) * CELL + 74;
+  const y = yOf(cell) * CELL + 10;
+  return (
+    <g className="stake">
+      <path d={`M${x} ${y}v40`} stroke={INK} strokeWidth="3" strokeLinecap="round" />
+      <path d={`M${x} ${y}l-26 8l26 9z`} fill={RED} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+      <text x={x - 9} y={y + 12.5} textAnchor="middle" fontSize="11" fontWeight="700" fill="#fbf5e3">
+        {n}
+      </text>
+    </g>
+  );
+};
+
+export const MapView = ({ map, layer, picks, onTap, truth, plan, bare, signs }: Props) => {
+  const { terrain, plots, day } = map;
+  const cells = Array.from({ length: PLOTS }, (_, i) => i);
+  const maxCount = truth ? Math.max(1, ...truth.counts) : 1;
+  const railY = terrain.railY * CELL + CELL / 2;
+
+  return (
+    <svg
+      className="map"
+      viewBox="-30 -30 560 560"
+      role="group"
+      aria-label={`Survey map for day ${day}`}
+      fontFamily="Georgia, 'Iowan Old Style', 'Times New Roman', serif"
+    >
+      <defs>
+        <filter id="paper" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="4" seed={7} result="n" />
+          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.42  0 0 0 0 0.30  0 0 0 0 0.16  0 0 0 0.9 -0.36" />
+          <feComposite operator="in" in2="SourceGraphic" />
+        </filter>
+        <clipPath id="land">
+          <rect x="0" y="0" width={W * CELL} height={H * CELL} />
+        </clipPath>
+      </defs>
+
+      <rect x="-30" y="-30" width="560" height="560" fill="#e6d6b4" />
+      <rect x="0" y="0" width={W * CELL} height={H * CELL} fill="#efe3c8" />
+      <rect x="0" y="0" width={W * CELL} height={H * CELL} fill="#efe3c8" filter="url(#paper)" opacity="0.55" />
+
+      {/* Heat from the crowd, once the truth is out. */}
+      {truth &&
+        cells.map((cell) => (
+          <rect
+            key={`h${cell}`}
+            x={xOf(cell) * CELL}
+            y={yOf(cell) * CELL}
+            width={CELL}
+            height={CELL}
+            fill={RED}
+            opacity={((truth.counts[cell] ?? 0) / maxCount) * 0.42}
+          />
+        ))}
+
+      {/* River and railway. */}
+      <g clipPath="url(#land)">
+      <path d={riverPath(terrain.riverX)} fill="none" stroke="#7da3b3" strokeWidth="30" strokeLinecap="round" opacity="0.85" />
+      <path d={riverPath(terrain.riverX)} fill="none" stroke="#dcebee" strokeWidth="2" strokeDasharray="14 18" opacity="0.9" />
+      </g>
+      <g stroke={INK}>
+        <path d={`M0 ${railY - 7}H${W * CELL}M0 ${railY + 7}H${W * CELL}`} strokeWidth="2.4" />
+        {Array.from({ length: 25 }, (_, i) => (
+          <path key={i} d={`M${10 + i * 20} ${railY - 12}v24`} strokeWidth="3" />
+        ))}
+      </g>
+
+      {/* Evidence. */}
+      {!truth &&
+        !bare &&
+        layer === 'ground' &&
+        cells.map((cell) => {
+          const plot = plots[cell];
+          return plot ? <Flecks key={`f${cell}`} day={day} cell={cell} look={plot.look} pyrite={plot.pyrite} /> : null;
+        })}
+      {!truth &&
+        !bare &&
+        layer === 'assay' &&
+        cells.map((cell) => {
+          const plot = plots[cell];
+          return plot ? <AssayTag key={`a${cell}`} cell={cell} lo={plot.assayLo} hi={plot.assayHi} smudged={plot.smudged} /> : null;
+        })}
+
+      {/* Landmarks. */}
+      <g fill="none" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
+        {terrain.landmarks.map((l) => (
+          <g key={`${l.kind}-${l.cell}`} transform={`translate(${cx(l.cell) - 14} ${cy(l.cell) - 20}) scale(0.92)`}>
+            {GLYPHS[l.kind]}
+          </g>
+        ))}
+      </g>
+
+      {/* Survey grid and labels. */}
+      <g stroke={SEPIA} strokeWidth="1.3" strokeDasharray="5 5" opacity="0.8">
+        {[1, 2, 3, 4].map((i) => (
+          <path key={i} d={`M${i * CELL} 0V${H * CELL}M0 ${i * CELL}H${W * CELL}`} />
+        ))}
+      </g>
+      <rect x="0" y="0" width={W * CELL} height={H * CELL} fill="none" stroke={INK} strokeWidth="3" />
+      <g fontSize="15" fill={SEPIA} textAnchor="middle" fontWeight="700">
+        {'ABCDE'.split('').map((c, i) => (
+          <text key={c} x={i * CELL + 50} y={H * CELL + 21}>
+            {c}
+          </text>
+        ))}
+        {[1, 2, 3, 4, 5].map((n, i) => (
+          <text key={n} x={-15} y={i * CELL + 56}>
+            {n}
+          </text>
+        ))}
+        <path d="M250 -24l-6 12h12z" fill={INK} />
+        <text x="266" y="-11" fill={INK}>
+          N
+        </text>
+      </g>
+
+      {/* The truth. */}
+      {truth && (
+        <>
+          <path
+            d={truth.map.path.map((c, i) => `${i === 0 ? 'M' : 'L'}${cx(c)} ${cy(c)}`).join(' ')}
+            fill="none"
+            stroke={INK}
+            strokeWidth="4"
+            strokeDasharray="3 9"
+            strokeLinecap="round"
+            className="trail"
+          />
+          {cells.map((cell) => {
+            const gold = truth.map.gold[cell] ?? 0;
+            const count = truth.counts[cell] ?? 0;
+            const isLode = cell === truth.map.lode;
+            const x = xOf(cell) * CELL;
+            const y = yOf(cell) * CELL;
+            return (
+              <g key={`t${cell}`}>
+                <text x={x + 50} y={y + 68} textAnchor="middle" fontSize={isLode ? 34 : 28} fontWeight="700" fill={gold === 0 ? '#8a7a66' : INK} stroke="#efe3c8" strokeWidth="5" paintOrder="stroke">
+                  {gold}
+                </text>
+                <text x={x + 50} y={y + 90} textAnchor="middle" fontSize="15" fill={INK} stroke="#efe3c8" strokeWidth="4" paintOrder="stroke">
+                  {count === 0 ? 'nobody' : `÷ ${count}`}
+                </text>
+                {isLode && (
+                  <path d={`M${x + 50} ${y + 6}l5 11l12 1l-9 8l3 12l-11 -7l-11 7l3 -12l-9 -8l12 -1z`} fill={GOLD} stroke={INK} strokeWidth="1.6" />
+                )}
+              </g>
+            );
+          })}
+        </>
+      )}
+
+      {/* The Sheriff's plan. */}
+      {plan && (
+        <>
+          {plan.path.length > 1 && (
+            <path
+              d={plan.path.map((c, i) => `${i === 0 ? 'M' : 'L'}${cx(c)} ${cy(c)}`).join(' ')}
+              fill="none"
+              stroke={RED}
+              strokeWidth="4"
+              strokeDasharray="3 9"
+              strokeLinecap="round"
+            />
+          )}
+          {plan.lode !== null && (
+            <path
+              d={`M${cx(plan.lode)} ${cy(plan.lode) - 22}l6 14l15 1l-11 10l4 15l-14 -9l-14 9l4 -15l-11 -10l15 -1z`}
+              fill={GOLD}
+              stroke={INK}
+              strokeWidth="1.8"
+            />
+          )}
+          {plan.marks.map((mark) => (
+            <g key={`m${mark.cell}`}>
+              <rect x={xOf(mark.cell) * CELL + 5} y={yOf(mark.cell) * CELL + 75} width="58" height="20" rx="2" fill={INK} />
+              <text x={xOf(mark.cell) * CELL + 34} y={yOf(mark.cell) * CELL + 89.5} textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#fbf5e3">
+                {mark.label}
+              </text>
+            </g>
+          ))}
+        </>
+      )}
+
+      {/* Signposts: one board per plot, with the number of signs on it. */}
+      {signs &&
+        [...new Set(signs.map((s) => s.cell))].map((cell) => {
+          const n = signs.filter((s) => s.cell === cell).length;
+          const x = xOf(cell) * CELL + 8;
+          const y = yOf(cell) * CELL + 8;
+          return (
+            <g key={`g${cell}`} className="signpost">
+              <path d={`M${x + 13} ${y + 14}v20`} stroke={INK} strokeWidth="3" strokeLinecap="round" />
+              <rect x={x} y={y} width="27" height="17" rx="1.5" fill="#c9a56a" stroke={INK} strokeWidth="1.6" />
+              <text x={x + 13.5} y={y + 13} textAnchor="middle" fontSize="12" fontWeight="700" fill={INK}>
+                {n > 1 ? n : '!'}
+              </text>
+            </g>
+          );
+        })}
+
+      {/* Stakes. */}
+      {picks.map((cell, i) => (
+        <Stake key={`s${cell}`} cell={cell} n={i + 1} />
+      ))}
+
+      {/* Tap targets, one button per plot. */}
+      {onTap &&
+        cells.map((cell) => {
+          const plot = plots[cell];
+          const staked = picks.includes(cell);
+          return (
+            <rect
+              key={`b${cell}`}
+              className="plot-hit"
+              x={xOf(cell) * CELL + 2}
+              y={yOf(cell) * CELL + 2}
+              width={CELL - 4}
+              height={CELL - 4}
+              rx="3"
+              role="button"
+              tabIndex={0}
+              aria-pressed={staked}
+              aria-label={`Plot ${plotLabel(cell)}${plot ? `, assay ${plot.assayLo} to ${plot.assayHi}` : ''}${staked ? ', staked' : ''}`}
+              onClick={() => onTap(cell)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onTap(cell);
+                }
+              }}
+            />
+          );
+        })}
+    </svg>
+  );
+};

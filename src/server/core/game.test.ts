@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest';
+import { buildFromDesign, generateMap, randomDesign } from '../../shared/map';
+import { localsCounts } from '../../shared/scoring';
+import {
+  dayOf,
+  fileClaim,
+  GameError,
+  getDesk,
+  getReveal,
+  getState,
+  LAUNCH_MS,
+  msLeftIn,
+  practiceDig,
+  submitDesign,
+} from './game';
+import { memoryStore } from './store';
+
+const DAY = 86_400_000;
+const at = (day: number, hour = 12): number => LAUNCH_MS + (day - 1) * DAY + hour * 3_600_000;
+const ann = { id: 't2_ann', name: 'ann' };
+const bob = { id: 't2_bob', name: 'bob' };
+
+describe('clock', () => {
+  it('counts days from launch in UTC', () => {
+    expect(dayOf(LAUNCH_MS)).toBe(1);
+    expect(dayOf(LAUNCH_MS - 1)).toBe(0);
+    expect(dayOf(at(5))).toBe(5);
+    expect(msLeftIn(at(3, 23))).toBe(3_600_000);
+  });
+});
+
+describe('claims', () => {
+  it('files a claim once and only once', async () => {
+    const store = memoryStore();
+    const res = await fileClaim(store, ann, 3, [4, 2, 9], at(3));
+    expect(res.picks).toEqual([2, 4, 9]);
+    expect(res.streak).toBe(1);
+    await expect(fileClaim(store, ann, 3, [1, 2, 3], at(3))).rejects.toThrow(GameError);
+    const state = await getState(store, ann, 3, at(3));
+    expect(state.myPicks).toEqual([2, 4, 9]);
+    expect(state.players).toBe(1);
+    expect(state.me.isNew).toBe(false);
+  });
+
+  it('refuses bad picks, logged-out users, and closed days', async () => {
+    const store = memoryStore();
+    await expect(fileClaim(store, ann, 3, [1, 1, 2], at(3))).rejects.toThrow(GameError);
+    await expect(fileClaim(store, null, 3, [1, 2, 3], at(3))).rejects.toThrow(GameError);
+    await expect(fileClaim(store, ann, 2, [1, 2, 3], at(3))).rejects.toThrow(GameError);
+  });
+
+  it('builds and breaks streaks', async () => {
+    const store = memoryStore();
+    await fileClaim(store, ann, 1, [1, 2, 3], at(1));
+    expect((await fileClaim(store, ann, 2, [1, 2, 3], at(2))).streak).toBe(2);
+    expect((await getState(store, ann, 3, at(3))).me.streak).toBe(2);
+    expect((await getState(store, ann, 4, at(4))).me.streak).toBe(0);
+    expect((await fileClaim(store, ann, 4, [1, 2, 3], at(4))).streak).toBe(1);
+  });
+});
+
+describe('state', () => {
+  it('never sends secrets while a day is open', async () => {
+    const state = await getState(memoryStore(), ann, 3, at(3));
+    expect(state.open).toBe(true);
+    const text = JSON.stringify(state);
+    for (const secret of ['gold', 'tricks', 'lode', 'steps', 'path']) {
+      expect(text).not.toContain(`"${secret}"`);
+    }
+  });
+
+  it('offers a practice map to new players only', async () => {
+    const store = memoryStore();
+    const fresh = await getState(store, ann, 3, at(3));
+    expect(fresh.me.isNew).toBe(true);
+    expect(fresh.practiceMap?.day).toBe(2);
+    await practiceDig(store, ann, [0, 1, 2], at(3));
+    const after = await getState(store, ann, 3, at(3));
+    expect(after.me.isNew).toBe(false);
+    expect(after.practiceMap).toBeNull();
+  });
+
+  it('marks an old post as closed', async () => {
+    const state = await getState(memoryStore(), ann, 2, at(3));
+    expect(state.open).toBe(false);
+    expect(state.postDay).toBe(2);
+  });
+});
+
+describe('reveal', () => {
+  it('refuses to reveal an open day', async () => {
+    await expect(getReveal(memoryStore(), ann, 3, at(3))).rejects.toThrow(GameError);
+    await expect(getReveal(memoryStore(), ann, 4, at(3))).rejects.toThrow(GameError);
+  });
+
+  it('splits gold between locals and real players and ranks them', async () => {
+    const store = memoryStore();
+    const map = generateMap(3);
+    const locals = localsCounts(map);
+    const dud = map.gold.findIndex((g, cell) => g === 0 && cell !== map.lode);
+    const others = [0, 1, 2, 3, 4, 5].filter((c) => c !== map.lode && c !== dud).slice(0, 2);
+    await fileClaim(store, ann, 3, [map.lode, ...others], at(3));
+    await fileClaim(store, bob, 3, [dud, ...others], at(3));
+
+    const reveal = await getReveal(store, ann, 3, at(4));
+    expect(reveal.players).toBe(2);
+    expect(reveal.counts[map.lode]).toBe((locals[map.lode] ?? 0) + 1);
+    expect(reveal.counts[others[0] ?? 0]).toBe((locals[others[0] ?? 0] ?? 0) + 2);
+    expect(reveal.myRank).toBe(1);
+    expect(reveal.top[0]?.name).toBe('ann');
+    expect(reveal.top[1]?.name).toBe('bob');
+
+    const shared = others.reduce((sum, c) => sum + (map.gold[c] ?? 0) / ((locals[c] ?? 0) + 2), 0);
+    const expected = Math.round(((map.gold[map.lode] ?? 0) / ((locals[map.lode] ?? 0) + 1) + shared) * 10) / 10;
+    expect(reveal.myHaul).toBe(expected);
+    expect(reveal.map.lode).toBe(map.lode);
+
+    // The cached result is stable.
+    expect(await getReveal(store, ann, 3, at(5))).toEqual(reveal);
+  });
+
+  it('scores a practice dig without recording it', async () => {
+    const store = memoryStore();
+    const reveal = await practiceDig(store, ann, [0, 1, 2], at(3));
+    expect(reveal.practice).toBe(true);
+    expect(reveal.day).toBe(2);
+    expect(reveal.players).toBe(0);
+    expect(reveal.myPicks).toEqual([0, 1, 2]);
+    const later = await getReveal(store, ann, 2, at(3));
+    expect(later.players).toBe(0);
+    expect(later.myPicks).toBeNull();
+  });
+});
+
+describe('sheriff', () => {
+  // Ann wins day 3 alone, so on day 4 she designs the map for day 5.
+  const crown = async () => {
+    const store = memoryStore();
+    const lode = generateMap(3).lode;
+    const others = [0, 1, 2, 3].filter((c) => c !== lode).slice(0, 2);
+    await fileClaim(store, ann, 3, [lode, ...others], at(3));
+    await fileClaim(store, bob, 3, [...[5, 6, 7, 8, 9].filter((c) => c !== lode).slice(0, 3)], at(3));
+    return store;
+  };
+
+  it('gives the badge to yesterday’s winner only', async () => {
+    const store = await crown();
+    expect((await getState(store, ann, 4, at(4))).duty).toEqual({ day: 5, submitted: false });
+    expect((await getState(store, bob, 4, at(4))).duty).toBeNull();
+    await expect(getDesk(store, bob, at(4))).rejects.toThrow(GameError);
+    await expect(submitDesign(store, bob, randomDesign(5), at(4))).rejects.toThrow(GameError);
+    expect((await getReveal(store, bob, 3, at(4))).nextSheriff).toEqual({ name: 'ann', day: 5 });
+  });
+
+  it('posts a valid design as the day’s map', async () => {
+    const store = await crown();
+    const desk = await getDesk(store, ann, at(4));
+    expect(desk.day).toBe(5);
+    expect(desk.submitted).toBe(false);
+    const design = { ...desk.design, goldSeed: 77 };
+    expect(await submitDesign(store, ann, design, at(4))).toEqual({ type: 'posted', day: 5 });
+
+    expect((await getState(store, ann, 4, at(4))).duty).toEqual({ day: 5, submitted: true });
+    expect((await getDesk(store, ann, at(4))).design).toEqual(design);
+    const state = await getState(store, bob, 5, at(5));
+    expect(state.map.sheriff).toBe('ann');
+    expect(state.iAmSheriff).toBe(false);
+    expect((await getState(store, ann, 5, at(5))).iAmSheriff).toBe(true);
+  });
+
+  it('stops the Sheriff digging their own map and pays them for fools', async () => {
+    const store = await crown();
+    const design = (await getDesk(store, ann, at(4))).design;
+    await submitDesign(store, ann, design, at(4));
+    await expect(fileClaim(store, ann, 5, [1, 2, 3], at(5))).rejects.toThrow(GameError);
+
+    const spare = Array.from({ length: 25 }, (_, i) => i).find(
+      (c) => !design.fools.includes(c) && c !== design.forgedHigh
+    );
+    await fileClaim(store, bob, 5, [...design.fools, spare ?? 0], at(5));
+    const reveal = await getReveal(store, bob, 5, at(6));
+    expect(reveal.map.sheriff).toBe('ann');
+    // Two fooled claims at 5 each, plus 40 because nobody real found the lode.
+    expect(reveal.sheriffTake).toBe(50);
+    expect((await getReveal(store, bob, 3, at(6))).sheriffTake).toBeNull();
+  });
+
+  it('rejects broken or tampered designs', async () => {
+    const store = await crown();
+    const good = (await getDesk(store, ann, at(4))).design;
+    const bad: unknown[] = [
+      null,
+      'nope',
+      { ...good, fools: [good.fools[0]] },
+      { ...good, vein: good.forgedHigh },
+      { ...good, landmarks: [] },
+      { ...good, steps: [good.steps[0]] },
+      { ...good, steps: [{ t: 'walk', dir: 'N', count: 1 }] },
+      { ...good, variant: -1 },
+      { ...good, gold: Array.from({ length: 25 }, () => 999) && good.goldSeed, goldSeed: 1.5 },
+      { ...good, landmarks: [...good.landmarks, { kind: 'castle', cell: 0 }] },
+    ];
+    for (const design of bad) {
+      await expect(submitDesign(store, ann, design, at(4))).rejects.toThrow(GameError);
+    }
+    expect((await getState(store, ann, 4, at(4))).duty?.submitted).toBe(false);
+  });
+
+  it('keeps the gold total fixed whatever the Sheriff does', async () => {
+    const total = (day: number, seed: number) => {
+      const built = buildFromDesign(day, { ...randomDesign(day), goldSeed: seed }, 'x');
+      return built.ok ? built.map.gold.reduce((a, b) => a + b, 0) : -1;
+    };
+    const expected = total(1, 0);
+    for (let seed = 1; seed < 40; seed++) expect(total(seed, seed)).toBe(expected);
+  });
+});

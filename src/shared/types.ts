@@ -1,0 +1,84 @@
+export const W = 5;
+export const H = 5;
+export const PLOTS = W * H;
+export const CLAIMS_PER_DAY = 3;
+
+export type Dir = 'N' | 'E' | 'S' | 'W';
+
+export type LandmarkKind =
+  | 'graveyard'
+  | 'chapel'
+  | 'well'
+  | 'gallows'
+  | 'mine'
+  | 'windmill'
+  | 'saloon'
+  | 'tower';
+
+export type Landmark = { kind: LandmarkKind; cell: number };
+
+/**
+ * The land itself. The river has one cell in every row. The railway fills one
+ * whole row. North is up: row 0 is the northern edge.
+ */
+export type Terrain = {
+  riverX: number[];
+  railY: number;
+  landmarks: Landmark[];
+};
+
+export type Step =
+  | {
+      t: 'start';
+      kind: LandmarkKind;
+      pick?: { rel: 'nearest' | 'farthest'; to: LandmarkKind };
+    }
+  | { t: 'walk'; dir: Dir; count: number }
+  | { t: 'until'; dir: Dir; feature: 'river' | 'rail' };
+
+export type Trick =
+  | 'none'
+  | 'fools'
+  | 'vein'
+  | 'forgedHigh'
+  | 'forgedLow'
+  | 'lode';
+
+/** What a player may see of a plot before the day closes. */
+export type PublicPlot = {
+  /** Ground richness, 0 (bare rock) to 3 (glittering). */
+  look: number;
+  assayLo: number;
+  assayHi: number;
+  /** Tell for fool's gold: the glitter is a shade too green. */
+  pyrite: boolean;
+  /** Tell for a forged assay: the seal is smudged. */
+  smudged: boolean;
+};
+
+export type PublicMap = {
+  day: number;
+  sheriff: string;
+  terrain: Terrain;
+  plots: PublicPlot[];
+  riddle: string[];
+};
+
+/** The full truth. Never sent to a client while the day is open. */
+export type SecretMap = PublicMap & {
+  gold: number[];
+  tricks: Trick[];
+  lode: number;
+  steps: Step[];
+  path: number[];
+};
+
+export const cellOf = (x: number, y: number): number => y * W + x;
+export const xOf = (cell: number): number => cell % W;
+export const yOf = (cell: number): number => Math.floor(cell / W);
+export const inBounds = (x: number, y: number): boolean =>
+  x >= 0 && x < W && y >= 0 && y < H;
+
+/** Plot label such as "C3": column letter, then row number from the north. */
+export const plotLabel = (cell: number): string =>
+  `${'ABCDE'.charAt(xOf(cell))}${yOf(cell) + 1}`;

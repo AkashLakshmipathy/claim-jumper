@@ -1,0 +1,473 @@
+import type {
+  ClaimResponse,
+  DeskResponse,
+  LeaderRow,
+  PostedResponse,
+  Reveal,
+  SignResponse,
+  SignVerdict,
+  SignView,
+  StateResponse,
+  SurveyResponse,
+} from '../../shared/api';
+import {
+  buildFromDesign,
+  DEFAULT_SHERIFF,
+  generateMap,
+  parseDesign,
+  randomDesign,
+  toPublicMap,
+  type Design,
+} from '../../shared/map';
+import { haulFor, headline, localsCounts, sheriffTake, validPicks } from '../../shared/scoring';
+import { signIsTrue, validPhrase } from '../../shared/signs';
+import { CLAIMS_PER_DAY, PLOTS, type SecretMap } from '../../shared/types';
+import type { Store } from './store';
+
+export type User = { id: string; name: string };
+
+export class GameError extends Error {}
+
+const DAY_MS = 86_400_000;
+/** Day 1 starts at this instant. Days roll over at 00:00 UTC. */
+export const LAUNCH_MS = Date.UTC(2026, 11, 3);
+/**
+ * A day's winner designs the map this many days later. It cannot be one: the
+ * winner is only known when their day closes, which is the same instant the
+ * next day's map must already exist.
+ */
+export const SHERIFF_DELAY = 2;
+
+export const dayOf = (now: number): number => Math.floor((now - LAUNCH_MS) / DAY_MS) + 1;
+export const msLeftIn = (now: number): number => DAY_MS - ((((now - LAUNCH_MS) % DAY_MS) + DAY_MS) % DAY_MS);
+
+const picksKey = (day: number): string => `day:${day}:picks`;
+const resultKey = (day: number): string => `day:${day}:result`;
+const mapKey = (day: number): string => `day:${day}:map`;
+const designKey = (day: number): string => `day:${day}:design`;
+const sheriffIdKey = (day: number): string => `day:${day}:sheriffId`;
+const signsKey = (day: number): string => `day:${day}:signs`;
+const surveyKey = (day: number): string => `day:${day}:survey`;
+const closedKey = (day: number): string => `day:${day}:closed`;
+const userKey = (id: string): string => `user:${id}`;
+
+/** Most signs sent to a client for one map. */
+const MAX_SIGNS = 60;
+
+type Entry = { id: string; name: string; picks: number[]; haul: number };
+type DayResult = { counts: number[]; entries: Entry[]; signs?: (SignVerdict & { id: string })[] };
+type StoredPick = { n: string; p: number[] };
+type StoredSign = { n: string; c: number; p: number };
+
+const parseSign = (raw: string): StoredSign | null => {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== 'object' || value === null) return null;
+    if (!('n' in value) || !('c' in value) || !('p' in value)) return null;
+    const { n, c, p } = value;
+    if (typeof n !== 'string' || typeof c !== 'number' || typeof p !== 'number') return null;
+    if (!Number.isInteger(c) || c < 0 || c >= PLOTS || !validPhrase(p)) return null;
+    return { n, c, p };
+  } catch {
+    return null;
+  }
+};
+
+const parsePick = (raw: string): StoredPick | null => {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== 'object' || value === null) return null;
+    if (!('n' in value) || !('p' in value)) return null;
+    const { n, p } = value;
+    if (typeof n !== 'string' || !Array.isArray(p)) return null;
+    const picks = p.filter((x): x is number => typeof x === 'number');
+    // Three claims, or two for a player who spent one on a survey.
+    const sized = picks.length === CLAIMS_PER_DAY || picks.length === CLAIMS_PER_DAY - 1;
+    return sized && validPicks(picks, picks.length) ? { n, p: picks } : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The day's map: the Sheriff's if one was posted, otherwise the game's own.
+ * A stored map was built and checked by `submitDesign`, so it is trusted.
+ */
+export const getMap = async (store: Store, day: number): Promise<SecretMap> => {
+  const stored = await store.get(mapKey(day));
+  if (stored) {
+    const map: SecretMap = JSON.parse(stored);
+    return map;
+  }
+  return generateMap(day);
+};
+
+/** Tally a day: who dug where, and what each player took home. */
+const tally = async (store: Store, day: number, map: SecretMap): Promise<DayResult> => {
+  const raw = await store.hGetAll(picksKey(day));
+  const counts = localsCounts(map);
+  const players: { id: string; pick: StoredPick }[] = [];
+  for (const [id, value] of Object.entries(raw)) {
+    const pick = parsePick(value);
+    if (!pick) continue;
+    players.push({ id, pick });
+    for (const cell of pick.p) counts[cell] = (counts[cell] ?? 0) + 1;
+  }
+  const entries = players
+    .map(({ id, pick }) => ({
+      id,
+      name: pick.n,
+      picks: pick.p,
+      haul: haulFor(map.gold, counts, pick.p),
+    }))
+    .sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
+
+  const signs: (SignVerdict & { id: string })[] = [];
+  for (const [id, value] of Object.entries(await store.hGetAll(signsKey(day)))) {
+    const sign = parseSign(value);
+    if (!sign) continue;
+    signs.push({
+      id,
+      cell: sign.c,
+      phrase: sign.p,
+      name: sign.n,
+      truthful: signIsTrue(sign.p, map, sign.c),
+      dug: players.filter((pl) => pl.id !== id && pl.pick.p.includes(sign.c)).length,
+    });
+  }
+  return { counts, entries, signs };
+};
+
+/** Result of a closed day. Computed once, then cached. */
+const closedResult = async (store: Store, day: number, map: SecretMap): Promise<DayResult> => {
+  const cached = await store.get(resultKey(day));
+  if (cached) {
+    const parsed: DayResult = JSON.parse(cached);
+    return parsed;
+  }
+  const result = await tally(store, day, map);
+  await store.set(resultKey(day), JSON.stringify(result));
+  // Only the first request to close a day updates sign-writers' records.
+  if ((await store.hSetNX(closedKey(day), 'lock', '1')) === 1) {
+    for (const sign of result.signs ?? []) {
+      await store.hIncrBy(userKey(sign.id), 'signs', 1);
+      if (sign.truthful) await store.hIncrBy(userKey(sign.id), 'honest', 1);
+    }
+  }
+  return result;
+};
+
+const statsOf = async (
+  store: Store,
+  user: User | null
+): Promise<{ streak: number; last: number | null; practiced: boolean }> => {
+  if (!user) return { streak: 0, last: null, practiced: false };
+  const record = await store.hGetAll(userKey(user.id));
+  const last = record['last'] === undefined ? null : Number(record['last']);
+  return {
+    streak: Number(record['streak'] ?? 0),
+    last,
+    practiced: record['practiced'] === '1',
+  };
+};
+
+/**
+ * The map this user must design, if any. Yesterday's top earner designs the
+ * map for tomorrow.
+ */
+const dutyOf = async (
+  store: Store,
+  user: User | null,
+  today: number
+): Promise<{ day: number; submitted: boolean } | null> => {
+  if (!user) return null;
+  const won = today - 1;
+  const result = await closedResult(store, won, await getMap(store, won));
+  if (result.entries[0]?.id !== user.id) return null;
+  const day = won + SHERIFF_DELAY;
+  return { day, submitted: (await store.get(mapKey(day))) !== undefined };
+};
+
+/** Signs on an open map, each with its author's record of honesty. */
+const signsOn = async (store: Store, user: User | null, day: number): Promise<SignView[]> => {
+  const out: SignView[] = [];
+  for (const [id, value] of Object.entries(await store.hGetAll(signsKey(day)))) {
+    const sign = parseSign(value);
+    if (!sign) continue;
+    if (out.length >= MAX_SIGNS && id !== user?.id) continue;
+    const record = await store.hGetAll(userKey(id));
+    out.push({
+      cell: sign.c,
+      phrase: sign.p,
+      name: sign.n,
+      honest: Number(record['honest'] ?? 0),
+      total: Number(record['signs'] ?? 0),
+      mine: id === user?.id,
+    });
+  }
+  return out;
+};
+
+const surveyOf = async (
+  store: Store,
+  user: User | null,
+  day: number,
+  map: SecretMap
+): Promise<{ cell: number; gold: number } | null> => {
+  if (!user) return null;
+  const raw = await store.hGet(surveyKey(day), user.id);
+  if (raw === undefined) return null;
+  const cell = Number(raw);
+  return { cell, gold: map.gold[cell] ?? 0 };
+};
+
+export const getState = async (
+  store: Store,
+  user: User | null,
+  postDay: number | null,
+  now: number
+): Promise<StateResponse> => {
+  const today = dayOf(now);
+  const day = postDay ?? today;
+  const map = await getMap(store, day);
+  const stats = await statsOf(store, user);
+  const mine = user ? await store.hGet(picksKey(day), user.id) : undefined;
+  const myPicks = mine ? (parsePick(mine)?.p ?? null) : null;
+  const isNew = stats.last === null && !stats.practiced;
+  const all = await store.hGetAll(picksKey(day));
+  const iAmSheriff = user !== null && (await store.get(sheriffIdKey(day))) === user.id;
+  const mySurvey = day === today ? await surveyOf(store, user, day, map) : null;
+
+  // A streak is only alive if the player dug today or yesterday.
+  const alive = stats.last !== null && stats.last >= today - 1;
+  return {
+    type: 'state',
+    me: { username: user?.name ?? null, streak: alive ? stats.streak : 0, isNew },
+    today,
+    postDay: day,
+    open: day === today,
+    msLeft: msLeftIn(now),
+    map: toPublicMap(map),
+    myPicks,
+    practiceMap:
+      isNew && day === today && !iAmSheriff ? toPublicMap(await getMap(store, today - 1)) : null,
+    players: Object.keys(all).length,
+    duty: await dutyOf(store, user, today),
+    iAmSheriff,
+    signs: day === today ? await signsOn(store, user, day) : [],
+    mySurvey,
+    claimsNeeded: mySurvey ? CLAIMS_PER_DAY - 1 : CLAIMS_PER_DAY,
+  };
+};
+
+export const fileClaim = async (
+  store: Store,
+  user: User | null,
+  postDay: number | null,
+  picks: number[],
+  now: number
+): Promise<ClaimResponse> => {
+  if (!user) throw new GameError('Log in to Reddit to stake a claim.');
+  const today = dayOf(now);
+  if ((postDay ?? today) !== today) throw new GameError('This map is closed. Find today’s post.');
+  if ((await store.get(sheriffIdKey(today))) === user.id) {
+    throw new GameError('You are the Sheriff today. You hid this gold, so you cannot dig it.');
+  }
+  const surveyed = (await store.hGet(surveyKey(today), user.id)) !== undefined;
+  const need = surveyed ? CLAIMS_PER_DAY - 1 : CLAIMS_PER_DAY;
+  if (!validPicks(picks, need)) {
+    throw new GameError(
+      surveyed ? 'Your survey cost one claim. Stake exactly two different plots.' : 'Stake exactly three different plots.'
+    );
+  }
+
+  const stored: StoredPick = { n: user.name, p: [...picks].sort((a, b) => a - b) };
+  const added = await store.hSetNX(picksKey(today), user.id, JSON.stringify(stored));
+  if (added === 0) throw new GameError('Your claims for today are already filed.');
+
+  const stats = await statsOf(store, user);
+  const streak = stats.last === today - 1 ? stats.streak + 1 : 1;
+  await store.hSet(userKey(user.id), { streak: String(streak), last: String(today) });
+  return { type: 'claim', picks: stored.p, streak };
+};
+
+const toReveal = (
+  map: SecretMap,
+  result: DayResult,
+  mine: { picks: number[]; haul: number; rank: number | null } | null,
+  practice: boolean,
+  counts: number[]
+): Reveal => {
+  const top: LeaderRow[] = result.entries.slice(0, 5).map((e) => ({ name: e.name, haul: e.haul }));
+  const winner = result.entries[0];
+  return {
+    type: 'reveal',
+    day: map.day,
+    practice,
+    map,
+    counts,
+    players: result.entries.length,
+    myPicks: mine?.picks ?? null,
+    myHaul: mine?.haul ?? null,
+    myRank: mine?.rank ?? null,
+    top,
+    solved: counts[map.lode] ?? 0,
+    headline: headline(map, counts),
+    sheriffTake:
+      map.sheriff === DEFAULT_SHERIFF
+        ? null
+        : sheriffTake(
+            map,
+            result.entries.map((e) => e.picks)
+          ),
+    nextSheriff: winner && !practice ? { name: winner.name, day: map.day + SHERIFF_DELAY } : null,
+    signs: (result.signs ?? []).map(({ cell, phrase, name, truthful, dug }) => ({ cell, phrase, name, truthful, dug })),
+  };
+};
+
+/** Full truth about a finished day. Refused while the day is still open. */
+export const getReveal = async (
+  store: Store,
+  user: User | null,
+  day: number,
+  now: number
+): Promise<Reveal> => {
+  if (day >= dayOf(now)) throw new GameError('That day is still open. Results come at midnight UTC.');
+  const map = await getMap(store, day);
+  const result = await closedResult(store, day, map);
+  const index = user ? result.entries.findIndex((e) => e.id === user.id) : -1;
+  const entry = index >= 0 ? result.entries[index] : undefined;
+  const mine = entry ? { picks: entry.picks, haul: entry.haul, rank: index + 1 } : null;
+  return toReveal(map, result, mine, false, result.counts);
+};
+
+/**
+ * Practice dig for a new player: their picks are scored against yesterday's
+ * real crowd as if they had been there. Nothing is recorded on the day.
+ */
+export const practiceDig = async (
+  store: Store,
+  user: User | null,
+  picks: number[],
+  now: number
+): Promise<Reveal> => {
+  if (!validPicks(picks)) throw new GameError('Stake exactly three different plots.');
+  const day = dayOf(now) - 1;
+  const map = await getMap(store, day);
+  const result = await closedResult(store, day, map);
+  const counts = [...result.counts];
+  for (const cell of picks) counts[cell] = (counts[cell] ?? 0) + 1;
+  const haul = haulFor(map.gold, counts, picks);
+  if (user) await store.hSet(userKey(user.id), { practiced: '1' });
+  return toReveal(map, result, { picks: [...picks], haul, rank: null }, true, counts);
+};
+
+// ---------------------------------------------------------------------------
+// Surveys and signs
+// ---------------------------------------------------------------------------
+
+/**
+ * Learn one plot's true gold, privately, at the cost of one of today's three
+ * claims. One survey a day, and only before claims are filed.
+ */
+export const surveyPlot = async (
+  store: Store,
+  user: User | null,
+  postDay: number | null,
+  cell: number,
+  now: number
+): Promise<SurveyResponse> => {
+  if (!user) throw new GameError('Log in to Reddit to send a surveyor.');
+  const today = dayOf(now);
+  if ((postDay ?? today) !== today) throw new GameError('This map is closed. Find today\u2019s post.');
+  if (!Number.isInteger(cell) || cell < 0 || cell >= PLOTS) throw new GameError('That plot is not on the map.');
+  if ((await store.get(sheriffIdKey(today))) === user.id) {
+    throw new GameError('The Sheriff already knows what lies under every plot.');
+  }
+  if ((await store.hGet(picksKey(today), user.id)) !== undefined) {
+    throw new GameError('Your claims are filed. It is too late to survey.');
+  }
+  const added = await store.hSetNX(surveyKey(today), user.id, String(cell));
+  if (added === 0) throw new GameError('You have already sent your surveyor today.');
+  const map = await getMap(store, today);
+  return { type: 'survey', cell, gold: map.gold[cell] ?? 0 };
+};
+
+/**
+ * Plant one sign on any plot of today's map. Only players who have filed
+ * their claims may plant, so a sign always comes from someone with gold at
+ * stake. Signs cannot be moved or removed.
+ */
+export const plantSign = async (
+  store: Store,
+  user: User | null,
+  postDay: number | null,
+  cell: number,
+  phrase: number,
+  now: number
+): Promise<SignResponse> => {
+  if (!user) throw new GameError('Log in to Reddit to plant a sign.');
+  const today = dayOf(now);
+  if ((postDay ?? today) !== today) throw new GameError('This map is closed. Find today\u2019s post.');
+  if (!Number.isInteger(cell) || cell < 0 || cell >= PLOTS) throw new GameError('That plot is not on the map.');
+  if (!validPhrase(phrase)) throw new GameError('Signs can only say what is on the list.');
+  if ((await store.hGet(picksKey(today), user.id)) === undefined) {
+    throw new GameError('File your claims first. Then you may plant a sign.');
+  }
+  const stored: StoredSign = { n: user.name, c: cell, p: phrase };
+  const added = await store.hSetNX(signsKey(today), user.id, JSON.stringify(stored));
+  if (added === 0) throw new GameError('You have already planted your sign today.');
+  const record = await store.hGetAll(userKey(user.id));
+  return {
+    type: 'sign',
+    sign: {
+      cell,
+      phrase,
+      name: user.name,
+      honest: Number(record['honest'] ?? 0),
+      total: Number(record['signs'] ?? 0),
+      mine: true,
+    },
+  };
+};
+
+// ---------------------------------------------------------------------------
+// The Sheriff's desk
+// ---------------------------------------------------------------------------
+
+const requireDuty = async (store: Store, user: User | null, now: number): Promise<{ user: User; day: number }> => {
+  if (!user) throw new GameError('Log in to Reddit first.');
+  const duty = await dutyOf(store, user, dayOf(now));
+  if (!duty) throw new GameError('Only yesterday’s top prospector wears the badge.');
+  return { user, day: duty.day };
+};
+
+/** The design the Sheriff is working on: their saved one, or a fresh roll. */
+export const getDesk = async (store: Store, user: User | null, now: number): Promise<DeskResponse> => {
+  const { day } = await requireDuty(store, user, now);
+  const saved = await store.get(designKey(day));
+  const design: Design | null = saved ? parseDesign(JSON.parse(saved)) : null;
+  return { type: 'desk', day, design: design ?? randomDesign(day), submitted: design !== null };
+};
+
+/**
+ * Post the Sheriff's map. The design is rebuilt and checked here, so nothing
+ * the client claims about it is trusted. Can be re-posted until the day opens.
+ */
+export const submitDesign = async (
+  store: Store,
+  user: User | null,
+  raw: unknown,
+  now: number
+): Promise<PostedResponse> => {
+  const duty = await requireDuty(store, user, now);
+  const design = parseDesign(raw);
+  if (!design) throw new GameError('That map could not be read. Try again.');
+  const built = buildFromDesign(duty.day, design, duty.user.name);
+  if (!built.ok) throw new GameError(built.reason);
+
+  await store.set(mapKey(duty.day), JSON.stringify(built.map));
+  await store.set(designKey(duty.day), JSON.stringify(design));
+  await store.set(sheriffIdKey(duty.day), duty.user.id);
+  return { type: 'posted', day: duty.day };
+};
