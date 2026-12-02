@@ -12,22 +12,11 @@ import {
 import { evaluate, isRail, isRiver } from '../shared/riddle';
 import { PLOTS, plotLabel, type Dir, type LandmarkKind, type PublicMap, type Step, type Terrain } from '../shared/types';
 import { postDesign } from './api';
-import { MapView, type Layer, type Plan } from './MapView';
+import { KIND_NAMES, MapView, type Layer, type Plan } from './MapView';
 
 type Tab = 'land' | 'riddle' | 'gold';
 type TrickTool = 'fools' | 'vein' | 'forgedHigh' | 'forgedLow';
 type Leg = Exclude<Step, { t: 'start' }>;
-
-const KIND_NAMES: Record<LandmarkKind, string> = {
-  graveyard: 'Graveyard',
-  chapel: 'Chapel',
-  well: 'Well',
-  gallows: 'Hanging tree',
-  mine: 'Mine',
-  windmill: 'Windmill',
-  saloon: 'Saloon',
-  tower: 'Water tower',
-};
 
 const DIR_NAMES: Record<Dir, string> = { N: 'north', E: 'east', S: 'south', W: 'west' };
 const DIR_LIST: readonly Dir[] = ['N', 'E', 'S', 'W'];

@@ -7,7 +7,29 @@ import { PHRASES } from '../shared/signs';
 import { CLAIMS_PER_DAY, plotLabel, type PublicMap, type PublicPlot } from '../shared/types';
 import { fetchDesk, fetchReveal, fetchState, postClaim, postPractice, postSign, postSurvey } from './api';
 import { MapView, type Layer, type Plan } from './MapView';
+import { MapKey, Tutorial } from './Guide';
 import { SheriffEditor } from './SheriffEditor';
+
+const SEEN_KEY = 'claim-jumper:tutorial-seen';
+
+/** Storage can be blocked inside the Reddit frame; then the tutorial simply shows again. */
+const tutorialSeen = (): boolean => {
+  try {
+    return localStorage.getItem(SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const markTutorialSeen = (): void => {
+  try {
+    localStorage.setItem(SEEN_KEY, '1');
+  } catch {
+    // Nothing to do: see tutorialSeen.
+  }
+};
+
+type Help = { onGuide: () => void; onKey: () => void };
 
 const LOOK_WORDS = ['bare rock', 'a few flecks', 'good colour', 'glittering'];
 
@@ -42,7 +64,7 @@ const SignLines = ({ signs, cell }: { signs: readonly SignView[]; cell: number }
   );
 };
 
-const Header = ({ day, sheriff, streak, tag }: { day: number; sheriff: string; streak: number; tag?: string }) => (
+const Header = ({ day, sheriff, streak, tag, help }: { day: number; sheriff: string; streak: number; tag?: string; help: Help }) => (
   <header className="bar">
     <div>
       <h1>Claim Jumper</h1>
@@ -50,11 +72,19 @@ const Header = ({ day, sheriff, streak, tag }: { day: number; sheriff: string; s
         {tag ?? `Day ${day}`} &middot; Sheriff: {sheriff}
       </p>
     </div>
-    {streak > 0 && (
-      <p className="streak" aria-label={`${streak} day streak`}>
-        <strong>{streak}</strong> day{streak === 1 ? '' : 's'} running
-      </p>
-    )}
+    <div className="bar-side">
+      {streak > 0 && (
+        <p className="streak" aria-label={`${streak} day streak`}>
+          <strong>{streak}</strong> day{streak === 1 ? '' : 's'} running
+        </p>
+      )}
+      <div className="help">
+        <button onClick={help.onKey}>Key</button>
+        <button onClick={help.onGuide} aria-label="How to play">
+          ?
+        </button>
+      </div>
+    </div>
   </header>
 );
 
@@ -335,6 +365,7 @@ export const App = () => {
   const [screen, setScreen] = useState<Screen>({ at: 'loading' });
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<'tutorial' | 'key' | null>(null);
 
   const fail = (error: unknown) => setToast(error instanceof Error ? error.message : 'Something went wrong.');
 
@@ -355,6 +386,8 @@ export const App = () => {
         const yesterday = await fetchReveal(s.today - 1).catch(() => null);
         setScreen(yesterday?.myPicks ? { at: 'reveal', reveal: yesterday, next: 'stake' } : { at: 'stake' });
       }
+      // Anyone who has not read the guide on this device sees it once, whatever screen they land on.
+      if (!tutorialSeen()) setSheet('tutorial');
     } catch (error) {
       setScreen({ at: 'error', message: error instanceof Error ? error.message : 'Could not load the map.' });
     }
@@ -400,6 +433,11 @@ export const App = () => {
     run(async () => {
       setScreen({ at: 'desk', desk: await fetchDesk(), back: screen });
     });
+  const help: Help = { onGuide: () => setSheet('tutorial'), onKey: () => setSheet('key') };
+  const closeTutorial = () => {
+    markTutorialSeen();
+    setSheet(null);
+  };
   const duty = state.duty;
   const showBanner = duty !== null && screen.at !== 'desk' && screen.at !== 'practice';
 
@@ -431,7 +469,7 @@ export const App = () => {
 
       {screen.at === 'badge' && (
         <>
-          <Header day={map.day} sheriff={map.sheriff} streak={me.streak} />
+          <Header day={map.day} sheriff={map.sheriff} streak={me.streak} help={help} />
           <Riddle lines={map.riddle} />
           <div className="map-wrap">
             <MapView map={map} layer="ground" picks={[]} signs={state.signs} />
@@ -452,7 +490,7 @@ export const App = () => {
 
       {screen.at === 'practice' && state.practiceMap && (
         <>
-          <Header day={state.practiceMap.day} sheriff={state.practiceMap.sheriff} streak={0} tag={'Practice dig · yesterday’s map'} />
+          <Header day={state.practiceMap.day} sheriff={state.practiceMap.sheriff} streak={0} tag={'Practice dig · yesterday’s map'} help={help} />
           <Staking
             map={state.practiceMap}
             hint="Tap 3 plots. Gold in a plot is split between everyone who digs it."
@@ -472,7 +510,7 @@ export const App = () => {
 
       {screen.at === 'stake' && (
         <>
-          <Header day={map.day} sheriff={map.sheriff} streak={me.streak} />
+          <Header day={map.day} sheriff={map.sheriff} streak={me.streak} help={help} />
           <Staking
             map={map}
             hint={`Tap ${state.claimsNeeded} plots. Crowded plots pay little. ${countdown(state.msLeft)} left today.`}
@@ -500,7 +538,7 @@ export const App = () => {
 
       {screen.at === 'filed' && (
         <>
-          <Header day={map.day} sheriff={map.sheriff} streak={me.streak} />
+          <Header day={map.day} sheriff={map.sheriff} streak={me.streak} help={help} />
           <Filed
             state={state}
             busy={busy}
@@ -522,8 +560,7 @@ export const App = () => {
             day={screen.reveal.day}
             sheriff={screen.reveal.map.sheriff}
             streak={me.streak}
-            tag={screen.reveal.practice ? 'Practice dig · results' : `Day ${screen.reveal.day} · results`}
-          />
+            tag={screen.reveal.practice ? 'Practice dig · results' : `Day ${screen.reveal.day} · results`} help={help} />
           <RevealView
             reveal={screen.reveal}
             action={
@@ -536,6 +573,11 @@ export const App = () => {
           />
         </>
       )}
+
+      {sheet === 'tutorial' && (
+        <Tutorial onClose={closeTutorial} last={screen.at === 'practice' ? 'Practice dig' : 'Start digging'} />
+      )}
+      {sheet === 'key' && <MapKey onClose={() => setSheet(null)} />}
 
       {toast && (
         <p className="toast" role="alert">

@@ -519,6 +519,185 @@ h1 {
   padding: 0 26px;
 }
 
+/* ---------- Help buttons, tutorial and map key ---------- */
+
+.bar-side {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.help {
+  display: flex;
+  gap: 4px;
+}
+
+.help button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: var(--card);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help button:focus-visible,
+.sheet-x:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 2px;
+}
+
+.sheet-back {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: rgba(43, 33, 24, 0.45);
+}
+
+.sheet {
+  width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: 3px 3px 0 rgba(43, 33, 24, 0.4);
+}
+
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 3px double var(--ink);
+}
+
+.sheet-head h2 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.sheet-x {
+  min-width: 36px;
+  min-height: 36px;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sheet-body {
+  overflow-y: auto;
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sheet-body h3 {
+  margin-top: 6px;
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sepia);
+  border-bottom: 1px dashed var(--sepia);
+}
+
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px dashed var(--sepia);
+}
+
+.cta.small {
+  flex: none;
+  min-height: 40px;
+  font-size: 0.82rem;
+}
+
+.dots {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+}
+
+.dots span {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+}
+
+.dots span.on {
+  background: var(--red);
+}
+
+.key-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.key-grid li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.key-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.key-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.glyph {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.swatch {
+  width: 64px;
+  flex: none;
+}
+
+.key-grid .swatch {
+  width: 100%;
+  max-width: 72px;
+}
+
+.tut-art {
+  width: 100%;
+  max-height: 120px;
+}
+
+.tut-text {
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stake,
   .trail {

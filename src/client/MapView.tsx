@@ -34,7 +34,7 @@ type Props = {
 };
 
 const CELL = 100;
-const INK = '#2b2118';
+export const INK = '#2b2118';
 const SEPIA = '#7a5c3a';
 const GOLD = '#d1920f';
 const PYRITE = '#c4a41d';
@@ -43,8 +43,20 @@ const RED = '#a3301f';
 const cx = (cell: number): number => xOf(cell) * CELL + CELL / 2;
 const cy = (cell: number): number => yOf(cell) * CELL + CELL / 2;
 
+/** Plain names, for the map key and the Sheriff's desk. The riddle never uses them. */
+export const KIND_NAMES: Record<LandmarkKind, string> = {
+  graveyard: 'Graveyard',
+  chapel: 'Chapel',
+  well: 'Well',
+  gallows: 'Hanging tree',
+  mine: 'Mine',
+  windmill: 'Windmill',
+  saloon: 'Saloon',
+  tower: 'Water tower',
+};
+
 /** Hand-inked landmark drawings, each inside a 44x44 box centred on 0,0. */
-const GLYPHS: Record<LandmarkKind, ReactNode> = {
+export const GLYPHS: Record<LandmarkKind, ReactNode> = {
   graveyard: (
     <>
       <path d="M-17 14v-12a6 6 0 0 1 12 0v12zM-1 14v-17a6 6 0 0 1 12 0v17zM13 14v-9a4 4 0 0 1 8 0v9z" fill="#efe3c8" />
@@ -117,7 +129,7 @@ const riverPath = (riverX: readonly number[]): string => {
 };
 
 /** Flecks of glitter. Positions are fixed for a given day and plot. */
-const Flecks = ({ day, cell, look, pyrite }: { day: number; cell: number; look: number; pyrite: boolean }) => {
+export const Flecks = ({ day, cell, look, pyrite }: { day: number; cell: number; look: number; pyrite: boolean }) => {
   const rng = mulberry32(hashSeed(`fleck-${day}-${cell}`));
   const x0 = xOf(cell) * CELL;
   const y0 = yOf(cell) * CELL;
@@ -158,7 +170,7 @@ const Flecks = ({ day, cell, look, pyrite }: { day: number; cell: number; look: 
   );
 };
 
-const AssayTag = ({ cell, lo, hi, smudged }: { cell: number; lo: number; hi: number; smudged: boolean }) => {
+export const AssayTag = ({ cell, lo, hi, smudged }: { cell: number; lo: number; hi: number; smudged: boolean }) => {
   const x = xOf(cell) * CELL + 12;
   const y = yOf(cell) * CELL + 54;
   return (
@@ -180,7 +192,7 @@ const AssayTag = ({ cell, lo, hi, smudged }: { cell: number; lo: number; hi: num
   );
 };
 
-const Stake = ({ cell, n }: { cell: number; n: number }) => {
+export const Stake = ({ cell, n }: { cell: number; n: number }) => {
   const x = xOf(cell) * CELL + 74;
   const y = yOf(cell) * CELL + 10;
   return (
