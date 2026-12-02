@@ -14,7 +14,9 @@ export const titleFor = (gold: number): string => {
 };
 
 /** Gold still needed for the next title, or null at the top. */
-export const toNextTitle = (gold: number): { name: string; need: number } | null => {
+export const toNextTitle = (
+  gold: number
+): { name: string; need: number } | null => {
   const next = TITLES.find((t) => t.min > gold);
   return next ? { name: next.name, need: next.min - gold } : null;
 };

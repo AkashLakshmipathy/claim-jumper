@@ -25,7 +25,9 @@ describe('live flag', () => {
   });
 
   it('plays today from an old post with ?live=1', async () => {
-    const state: StateResponse = await (await api.request('/state?live=1')).json();
+    const state: StateResponse = await (
+      await api.request('/state?live=1')
+    ).json();
     expect(state.postDay).toBe(5);
     expect(state.open).toBe(true);
     const claim = await api.request('/claim?live=1', {

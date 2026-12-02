@@ -1,4 +1,11 @@
-import { carelessAnswer, generateRiddle, isRail, isRiver, renderRiddle, validate } from './riddle';
+import {
+  carelessAnswer,
+  generateRiddle,
+  isRail,
+  isRiver,
+  renderRiddle,
+  validate,
+} from './riddle';
 import { hashSeed, mulberry32, pick, randInt, shuffle, type Rng } from './rng';
 import {
   H,
@@ -16,7 +23,11 @@ import {
   type Trick,
 } from './types';
 
-export const LODE_GOLD = 200;
+/** The Mother Lode's size changes from day to day, always far above any other plot. */
+export const LODE_SIZES: readonly number[] = [150, 175, 200, 225, 250];
+export const LODE_MIN = 150;
+/** A surveyor's rope reaches this deep. Richer plots read only as "this much or more". */
+export const SURVEY_DEPTH = 40;
 export const DEFAULT_SHERIFF = 'The Company';
 export const MIN_LANDMARKS = 3;
 export const MAX_LANDMARKS = 6;
@@ -59,7 +70,8 @@ export type Design = {
   forgedLow: number;
 };
 
-export type Built = { ok: true; map: SecretMap } | { ok: false; reason: string };
+export type Built =
+  { ok: true; map: SecretMap } | { ok: false; reason: string };
 
 /** Ground richness tier that honestly matches an amount of gold. */
 export const lookFor = (gold: number): number =>
@@ -71,7 +83,10 @@ const assayAround = (rng: Rng, gold: number): { lo: number; hi: number } => {
 };
 
 /** River and railway for a day. Each variant is a different layout. */
-export const landFor = (day: number, variant: number): { riverX: number[]; railY: number } => {
+export const landFor = (
+  day: number,
+  variant: number
+): { riverX: number[]; railY: number } => {
   const rng = mulberry32(hashSeed(`land-${day}-${variant}`));
   const riverX: number[] = [];
   let x = randInt(rng, 1, W - 2);
@@ -82,16 +97,19 @@ export const landFor = (day: number, variant: number): { riverX: number[]; railY
   return { riverX, railY: randInt(rng, 1, H - 2) };
 };
 
-const isCell = (value: number): boolean => Number.isInteger(value) && value >= 0 && value < PLOTS;
+const isCell = (value: number): boolean =>
+  Number.isInteger(value) && value >= 0 && value < PLOTS;
 
 const RIDDLE_ADVICE: Record<string, string> = {
   'no start': 'The riddle needs a landmark to begin at.',
-  'ambiguous start': 'Two landmarks match the first line. Say which one: nearest to, or farthest from, another landmark.',
+  'ambiguous start':
+    'Two landmarks match the first line. Say which one: nearest to, or farthest from, another landmark.',
   'walked off the map': 'The riddle walks off the edge of the map.',
   'never reached': 'One leg never reaches the river or railway it names.',
   'wrong length': 'The riddle needs two to four legs after the start.',
   'ends at start': 'The riddle ends where it began.',
-  'path crosses itself': 'The path crosses itself. Each plot may be walked only once.',
+  'path crosses itself':
+    'The path crosses itself. Each plot may be walked only once.',
 };
 
 /**
@@ -99,40 +117,85 @@ const RIDDLE_ADVICE: Record<string, string> = {
  * runs this on every submitted design, so a map that exists is always fair:
  * the riddle has one answer and the gold total is fixed.
  */
-export const buildFromDesign = (day: number, design: Design, sheriff: string): Built => {
-  if (!Number.isInteger(design.variant) || design.variant < 0 || design.variant > MAX_VARIANT) {
+export const buildFromDesign = (
+  day: number,
+  design: Design,
+  sheriff: string
+): Built => {
+  if (
+    !Number.isInteger(design.variant) ||
+    design.variant < 0 ||
+    design.variant > MAX_VARIANT
+  ) {
     return { ok: false, reason: 'Unknown land layout.' };
   }
-  const terrain: Terrain = { ...landFor(day, design.variant), landmarks: design.landmarks };
+  const terrain: Terrain = {
+    ...landFor(day, design.variant),
+    landmarks: design.landmarks,
+  };
 
-  if (design.landmarks.length < MIN_LANDMARKS || design.landmarks.length > MAX_LANDMARKS) {
-    return { ok: false, reason: `Place ${MIN_LANDMARKS} to ${MAX_LANDMARKS} landmarks.` };
+  if (
+    design.landmarks.length < MIN_LANDMARKS ||
+    design.landmarks.length > MAX_LANDMARKS
+  ) {
+    return {
+      ok: false,
+      reason: `Place ${MIN_LANDMARKS} to ${MAX_LANDMARKS} landmarks.`,
+    };
   }
   const landmarkCells = new Set(design.landmarks.map((l) => l.cell));
   if (landmarkCells.size !== design.landmarks.length) {
     return { ok: false, reason: 'Two landmarks share a plot.' };
   }
   for (const l of design.landmarks) {
-    if (!isCell(l.cell) || !KINDS.includes(l.kind)) return { ok: false, reason: 'A landmark is off the map.' };
+    if (!isCell(l.cell) || !KINDS.includes(l.kind))
+      return { ok: false, reason: 'A landmark is off the map.' };
     if (isRiver(terrain, l.cell) || isRail(terrain, l.cell)) {
-      return { ok: false, reason: 'Landmarks cannot stand in the river or on the railway.' };
+      return {
+        ok: false,
+        reason: 'Landmarks cannot stand in the river or on the railway.',
+      };
     }
   }
 
-  if (design.steps.length - 1 > MAX_LEGS) return { ok: false, reason: RIDDLE_ADVICE['wrong length'] ?? '' };
+  if (design.steps.length - 1 > MAX_LEGS)
+    return { ok: false, reason: RIDDLE_ADVICE['wrong length'] ?? '' };
   const walk = validate(design.steps, terrain);
-  if (!walk.ok) return { ok: false, reason: RIDDLE_ADVICE[walk.reason] ?? 'The riddle does not work.' };
+  if (!walk.ok)
+    return {
+      ok: false,
+      reason: RIDDLE_ADVICE[walk.reason] ?? 'The riddle does not work.',
+    };
   const lode = walk.cell;
-  if (landmarkCells.has(lode) || isRiver(terrain, lode) || isRail(terrain, lode)) {
-    return { ok: false, reason: 'The riddle must end on open ground: no landmark, river, or railway.' };
+  if (
+    landmarkCells.has(lode) ||
+    isRiver(terrain, lode) ||
+    isRail(terrain, lode)
+  ) {
+    return {
+      ok: false,
+      reason:
+        'The riddle must end on open ground: no landmark, river, or railway.',
+    };
   }
 
-  const trickCells = [...design.fools, design.vein, design.forgedHigh, design.forgedLow];
+  const trickCells = [
+    ...design.fools,
+    design.vein,
+    design.forgedHigh,
+    design.forgedLow,
+  ];
   if (design.fools.length !== 2 || !trickCells.every(isCell)) {
-    return { ok: false, reason: 'Place all five tricks: two fool’s gold, a buried vein, and two forged assays.' };
+    return {
+      ok: false,
+      reason:
+        'Place all five tricks: two fool’s gold, a buried vein, and two forged assays.',
+    };
   }
-  if (new Set(trickCells).size !== trickCells.length) return { ok: false, reason: 'Two tricks share a plot.' };
-  if (trickCells.includes(lode)) return { ok: false, reason: 'A trick sits on the Mother Lode. Move it.' };
+  if (new Set(trickCells).size !== trickCells.length)
+    return { ok: false, reason: 'Two tricks share a plot.' };
+  if (trickCells.includes(lode))
+    return { ok: false, reason: 'A trick sits on the Mother Lode. Move it.' };
 
   const tricks: Trick[] = Array.from({ length: PLOTS }, () => 'none');
   tricks[lode] = 'lode';
@@ -154,7 +217,7 @@ export const buildFromDesign = (day: number, design: Design, sheriff: string): B
       // The lode lies too deep for the eye or the assayer. Its surface reads
       // like any poor or middling plot, chosen afresh each day, so only the
       // riddle can find it.
-      g = LODE_GOLD;
+      g = pick(rng, LODE_SIZES);
       look = pick(rng, [0, 1, 1, 2]);
       const lo = pick(rng, [0, 5, 10, 15, 20]);
       assay = { lo, hi: lo + 20 };
@@ -196,7 +259,10 @@ export const buildFromDesign = (day: number, design: Design, sheriff: string): B
       sheriff,
       terrain,
       plots,
-      riddle: renderRiddle(design.steps, mulberry32(hashSeed(`words-${day}-${design.wordSeed}`))),
+      riddle: renderRiddle(
+        design.steps,
+        mulberry32(hashSeed(`words-${day}-${design.wordSeed}`))
+      ),
       gold,
       tricks,
       lode,
@@ -237,7 +303,8 @@ export const randomDesign = (day: number): Design => {
   const riddle = generateRiddle(
     rng,
     terrain,
-    (cell) => !taken.has(cell) && !isRiver(terrain, cell) && !isRail(terrain, cell)
+    (cell) =>
+      !taken.has(cell) && !isRiver(terrain, cell) && !isRail(terrain, cell)
   );
 
   const used = new Set<number>([riddle.cell]);
@@ -246,7 +313,10 @@ export const randomDesign = (day: number): Design => {
       rng,
       Array.from({ length: PLOTS }, (_, i) => i).filter((c) => !used.has(c))
     );
-    const cell = preferred !== null && preferred !== undefined && !used.has(preferred) ? preferred : (open[0] ?? 0);
+    const cell =
+      preferred !== null && preferred !== undefined && !used.has(preferred)
+        ? preferred
+        : (open[0] ?? 0);
     used.add(cell);
     return cell;
   };
@@ -268,7 +338,8 @@ export const randomDesign = (day: number): Design => {
 /** The game's own map for a day. Same day in, same map out. */
 export const generateMap = (day: number): SecretMap => {
   const built = buildFromDesign(day, randomDesign(day), DEFAULT_SHERIFF);
-  if (!built.ok) throw new Error(`generated map for day ${day} is invalid: ${built.reason}`);
+  if (!built.ok)
+    throw new Error(`generated map for day ${day} is invalid: ${built.reason}`);
   return built.map;
 };
 
@@ -288,8 +359,10 @@ export const toPublicMap = (map: SecretMap): PublicMap => ({
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-const asKind = (value: unknown): LandmarkKind | null => KINDS.find((k) => k === value) ?? null;
-const asDir = (value: unknown): Dir | null => DIRS.find((d) => d === value) ?? null;
+const asKind = (value: unknown): LandmarkKind | null =>
+  KINDS.find((k) => k === value) ?? null;
+const asDir = (value: unknown): Dir | null =>
+  DIRS.find((d) => d === value) ?? null;
 const asInt = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) ? value : null;
 
@@ -301,18 +374,41 @@ const parseStep = (raw: unknown): Step | null => {
     const p = raw['pick'];
     if (p === undefined || p === null) return { t: 'start', kind };
     if (!isRecord(p)) return null;
+    if (p['rel'] === 'side') {
+      const side = asDir(p['side']);
+      const of =
+        p['of'] === 'river' ? 'river' : p['of'] === 'rail' ? 'rail' : null;
+      return side && of
+        ? { t: 'start', kind, pick: { rel: 'side', side, of } }
+        : null;
+    }
     const to = asKind(p['to']);
-    const rel = p['rel'] === 'nearest' ? 'nearest' : p['rel'] === 'farthest' ? 'farthest' : null;
+    const rel =
+      p['rel'] === 'nearest'
+        ? 'nearest'
+        : p['rel'] === 'farthest'
+          ? 'farthest'
+          : null;
     return to && rel ? { t: 'start', kind, pick: { rel, to } } : null;
   }
   const dir = asDir(raw['dir']);
   if (!dir) return null;
   if (raw['t'] === 'walk') {
     const count = asInt(raw['count']);
-    return count !== null && count >= 1 && count <= 4 ? { t: 'walk', dir, count } : null;
+    return count !== null && count >= 1 && count <= 4
+      ? { t: 'walk', dir, count }
+      : null;
   }
   if (raw['t'] === 'until') {
-    const feature = raw['feature'] === 'river' ? 'river' : raw['feature'] === 'rail' ? 'rail' : null;
+    const f = raw['feature'];
+    const feature =
+      f === 'river'
+        ? 'river'
+        : f === 'rail'
+          ? 'rail'
+          : f === 'edge'
+            ? 'edge'
+            : null;
     return feature ? { t: 'until', dir, feature } : null;
   }
   return null;
@@ -329,8 +425,18 @@ export const parseDesign = (raw: unknown): Design | null => {
   const { landmarks, steps, fools } = raw;
   if (variant === null || wordSeed === null || goldSeed === null) return null;
   if (vein === null || forgedHigh === null || forgedLow === null) return null;
-  if (!Array.isArray(landmarks) || !Array.isArray(steps) || !Array.isArray(fools)) return null;
-  if (landmarks.length > MAX_LANDMARKS || steps.length > MAX_LEGS + 1 || fools.length !== 2) return null;
+  if (
+    !Array.isArray(landmarks) ||
+    !Array.isArray(steps) ||
+    !Array.isArray(fools)
+  )
+    return null;
+  if (
+    landmarks.length > MAX_LANDMARKS ||
+    steps.length > MAX_LEGS + 1 ||
+    fools.length !== 2
+  )
+    return null;
 
   const marks: Landmark[] = [];
   for (const l of landmarks) {

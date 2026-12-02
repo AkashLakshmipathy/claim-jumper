@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateMap, LODE_GOLD, toPublicMap } from './map';
+import { generateMap, LODE_SIZES, toPublicMap } from './map';
 import { carelessAnswer, evaluate, validate } from './riddle';
 import { haulFor, localsCounts, LOCALS, validPicks } from './scoring';
 import { CLAIMS_PER_DAY, PLOTS, type Step, type Terrain } from './types';
@@ -14,8 +14,8 @@ describe('generateMap', () => {
       expect(map.gold).toHaveLength(PLOTS);
       expect(map.terrain.riverX).toHaveLength(5);
       expect(map.riddle.length).toBeGreaterThanOrEqual(4);
-      expect(map.gold[map.lode]).toBe(LODE_GOLD);
-      expect(Math.max(...map.gold)).toBe(LODE_GOLD);
+      expect(LODE_SIZES).toContain(map.gold[map.lode]);
+      expect(Math.max(...map.gold)).toBe(map.gold[map.lode]);
     }
   });
 
@@ -30,9 +30,11 @@ describe('generateMap', () => {
   });
 
   it('writes riddles as plain sentences, turns included', () => {
-    const verbThenTurn = /^(Walk|Go|March|Pace off|Keep|Press on|Ride|Push) (bear|swing|turn|hold|carry|double|face|keep your)/;
+    const verbThenTurn =
+      /^(Walk|Go|March|Pace off|Keep|Press on|Ride|Push) (bear|swing|turn|hold|carry|double|face|keep your)/;
     for (const day of DAYS) {
-      for (const line of generateMap(day).riddle) expect(line).not.toMatch(verbThenTurn);
+      for (const line of generateMap(day).riddle)
+        expect(line).not.toMatch(verbThenTurn);
     }
     const all = DAYS.flatMap((d) => generateMap(d).riddle).join('\n');
     expect(all).toMatch(/Bear (left|right) and|Double back and|Swing to your/);
@@ -62,19 +64,119 @@ describe('generateMap', () => {
       map.tricks.forEach((trick, cell) => {
         const plot = map.plots[cell];
         expect(plot?.pyrite).toBe(trick === 'fools');
-        expect(plot?.smudged).toBe(trick === 'forgedHigh' || trick === 'forgedLow');
+        expect(plot?.smudged).toBe(
+          trick === 'forgedHigh' || trick === 'forgedLow'
+        );
       });
     }
   });
 
   it('never leaks secrets in the public map', () => {
     const pub = toPublicMap(generateMap(7));
-    expect(Object.keys(pub).sort()).toEqual(['day', 'plots', 'riddle', 'sheriff', 'terrain']);
+    expect(Object.keys(pub).sort()).toEqual([
+      'day',
+      'plots',
+      'riddle',
+      'sheriff',
+      'terrain',
+    ]);
     expect(JSON.stringify(pub)).not.toContain('gold');
   });
 });
 
 describe('riddle', () => {
+  // A small fixed land: river down column C, railway along row 3.
+  const land: Terrain = {
+    riverX: [2, 2, 2, 2, 2],
+    railY: 2,
+    landmarks: [
+      { kind: 'well', cell: 0 }, // A1: north of the rail, west of the river
+      { kind: 'well', cell: 24 }, // E5: south of the rail, east of the river
+      { kind: 'chapel', cell: 4 },
+    ],
+  };
+
+  it('tells twin landmarks apart by their side of the railway or river', () => {
+    // Walk to the railway from whichever side the start is on; the path begins at the start.
+    const go = (pick: Step): number | null => {
+      const r = evaluate(
+        [pick, { t: 'until', dir: 'S', feature: 'rail' }],
+        land
+      );
+      const back = evaluate(
+        [pick, { t: 'until', dir: 'N', feature: 'rail' }],
+        land
+      );
+      const ok = r.ok ? r : back.ok ? back : null;
+      return ok ? (ok.path[0] ?? null) : null;
+    };
+    expect(
+      go({
+        t: 'start',
+        kind: 'well',
+        pick: { rel: 'side', side: 'N', of: 'rail' },
+      })
+    ).toBe(0);
+    expect(
+      go({
+        t: 'start',
+        kind: 'well',
+        pick: { rel: 'side', side: 'E', of: 'river' },
+      })
+    ).toBe(24);
+    // No well stands on the river itself, and one side cannot hold both.
+    expect(
+      go({
+        t: 'start',
+        kind: 'chapel',
+        pick: { rel: 'side', side: 'E', of: 'river' },
+      })
+    ).toBeNull();
+  });
+
+  it('walks to the edge of the map, and refuses a walk that starts there', () => {
+    const toEdge = evaluate(
+      [
+        { t: 'start', kind: 'chapel' },
+        { t: 'until', dir: 'S', feature: 'edge' },
+      ],
+      land
+    );
+    expect(toEdge.ok && toEdge.cell).toBe(24);
+    const offEdge = evaluate(
+      [
+        { t: 'start', kind: 'chapel' },
+        { t: 'until', dir: 'N', feature: 'edge' },
+      ],
+      land
+    );
+    expect(offEdge.ok).toBe(false);
+  });
+
+  it('uses the new riddle forms across generated days', () => {
+    const steps = DAYS.flatMap((d) => generateMap(d).steps);
+    expect(steps.some((s) => s.t === 'start' && s.pick?.rel === 'side')).toBe(
+      true
+    );
+    expect(steps.some((s) => s.t === 'until' && s.feature === 'edge')).toBe(
+      true
+    );
+  });
+
+  it('calls the river and the railway by one name each within a riddle', () => {
+    const riverNames = [
+      'the silver road',
+      'the road that raises no dust',
+      'the water that will not wait',
+    ];
+    for (const day of DAYS) {
+      const text = generateMap(day).riddle.join(' ');
+      expect(
+        riverNames.filter((n) => text.includes(n)).length
+      ).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('always leads to the Mother Lode and nowhere else', () => {
     for (const day of DAYS) {
       const map = generateMap(day);
@@ -120,7 +222,10 @@ describe('riddle', () => {
   };
 
   it('rejects an ambiguous start', () => {
-    const steps: Step[] = [{ t: 'start', kind: 'well' }, { t: 'walk', dir: 'S', count: 1 }];
+    const steps: Step[] = [
+      { t: 'start', kind: 'well' },
+      { t: 'walk', dir: 'S', count: 1 },
+    ];
     expect(evaluate(steps, terrain).ok).toBe(false);
   });
 
@@ -175,7 +280,8 @@ describe('scoring', () => {
     for (const day of DAYS) {
       const map = generateMap(day);
       const counts = localsCounts(map);
-      const withMe = (cell: number) => (map.gold[cell] ?? 0) / ((counts[cell] ?? 0) + 1);
+      const withMe = (cell: number) =>
+        (map.gold[cell] ?? 0) / ((counts[cell] ?? 0) + 1);
       let busiest = 0;
       counts.forEach((c, cell) => {
         if (c > (counts[busiest] ?? 0)) busiest = cell;

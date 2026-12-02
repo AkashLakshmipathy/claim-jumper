@@ -27,22 +27,28 @@ export type Terrain = {
   landmarks: Landmark[];
 };
 
+/**
+ * How a riddle tells twin landmarks apart: by distance to another landmark,
+ * or by which side of the railway or river they stand on.
+ */
+export type StartPick =
+  | { rel: 'nearest' | 'farthest'; to: LandmarkKind }
+  | { rel: 'side'; side: Dir; of: 'river' | 'rail' };
+
+export type Feature = 'river' | 'rail' | 'edge';
+
 export type Step =
   | {
       t: 'start';
       kind: LandmarkKind;
-      pick?: { rel: 'nearest' | 'farthest'; to: LandmarkKind };
+      pick?: StartPick;
     }
   | { t: 'walk'; dir: Dir; count: number }
-  | { t: 'until'; dir: Dir; feature: 'river' | 'rail' };
+  /** Walk until standing on the river or railway, or until the map ends. */
+  | { t: 'until'; dir: Dir; feature: Feature };
 
 export type Trick =
-  | 'none'
-  | 'fools'
-  | 'vein'
-  | 'forgedHigh'
-  | 'forgedLow'
-  | 'lode';
+  'none' | 'fools' | 'vein' | 'forgedHigh' | 'forgedLow' | 'lode';
 
 /** What a player may see of a plot before the day closes. */
 export type PublicPlot = {

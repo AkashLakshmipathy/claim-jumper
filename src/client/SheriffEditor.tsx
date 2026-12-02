@@ -10,7 +10,16 @@ import {
   type Design,
 } from '../shared/map';
 import { evaluate, isRail, isRiver } from '../shared/riddle';
-import { PLOTS, plotLabel, type Dir, type LandmarkKind, type PublicMap, type Step, type Terrain } from '../shared/types';
+import {
+  PLOTS,
+  plotLabel,
+  type Dir,
+  type LandmarkKind,
+  type PublicMap,
+  type StartPick,
+  type Step,
+  type Terrain,
+} from '../shared/types';
 import { postDesign } from './api';
 import { KIND_NAMES, MapView, type Layer, type Plan } from './MapView';
 
@@ -18,18 +27,46 @@ type Tab = 'land' | 'riddle' | 'gold';
 type TrickTool = 'fools' | 'vein' | 'forgedHigh' | 'forgedLow';
 type Leg = Exclude<Step, { t: 'start' }>;
 
-const DIR_NAMES: Record<Dir, string> = { N: 'north', E: 'east', S: 'south', W: 'west' };
+const DIR_NAMES: Record<Dir, string> = {
+  N: 'north',
+  E: 'east',
+  S: 'south',
+  W: 'west',
+};
 const DIR_LIST: readonly Dir[] = ['N', 'E', 'S', 'W'];
 
-const TRICKS: Record<TrickTool, { name: string; mark: string; about: string }> = {
-  fools: { name: 'Fool’s gold', mark: 'FOOL’S', about: 'Glitters like the richest ground. Holds nothing. You place two.' },
-  vein: { name: 'Buried vein', mark: 'VEIN', about: 'Looks like bare rock. Holds 55 gold. The assay tells the truth.' },
-  forgedHigh: { name: 'Forged high', mark: 'FORGED +', about: 'Poor ground with an assay that promises a fortune. Holds 5.' },
-  forgedLow: { name: 'Forged low', mark: 'FORGED −', about: 'Rich ground with an assay that says it is worthless. Holds 50.' },
-};
-const TRICK_LIST: readonly TrickTool[] = ['fools', 'vein', 'forgedHigh', 'forgedLow'];
+const TRICKS: Record<TrickTool, { name: string; mark: string; about: string }> =
+  {
+    fools: {
+      name: 'Fool’s gold',
+      mark: 'FOOL’S',
+      about: 'Glitters like the richest ground. Holds nothing. You place two.',
+    },
+    vein: {
+      name: 'Buried vein',
+      mark: 'VEIN',
+      about: 'Looks like bare rock. Holds 55 gold. The assay tells the truth.',
+    },
+    forgedHigh: {
+      name: 'Forged high',
+      mark: 'FORGED +',
+      about: 'Poor ground with an assay that promises a fortune. Holds 5.',
+    },
+    forgedLow: {
+      name: 'Forged low',
+      mark: 'FORGED −',
+      about: 'Rich ground with an assay that says it is worthless. Holds 50.',
+    },
+  };
+const TRICK_LIST: readonly TrickTool[] = [
+  'fools',
+  'vein',
+  'forgedHigh',
+  'forgedLow',
+];
 
-const kindOf = (value: string): LandmarkKind => KINDS.find((k) => k === value) ?? 'well';
+const kindOf = (value: string): LandmarkKind =>
+  KINDS.find((k) => k === value) ?? 'well';
 const dirOf = (value: string): Dir => DIR_LIST.find((d) => d === value) ?? 'N';
 
 type Props = {
@@ -41,7 +78,14 @@ type Props = {
   onPosted: (day: number) => void;
 };
 
-export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, onPosted }: Props) => {
+export const SheriffEditor = ({
+  day,
+  sheriff,
+  initial,
+  alreadyPosted,
+  onClose,
+  onPosted,
+}: Props) => {
   const [design, setDesign] = useState<Design>(initial);
   const [tab, setTab] = useState<Tab>('land');
   const [kind, setKind] = useState<LandmarkKind>('well');
@@ -55,8 +99,14 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
     () => ({ ...landFor(day, design.variant), landmarks: design.landmarks }),
     [day, design.variant, design.landmarks]
   );
-  const built = useMemo(() => buildFromDesign(day, design, sheriff), [day, design, sheriff]);
-  const walk = useMemo(() => evaluate(design.steps, terrain), [design.steps, terrain]);
+  const built = useMemo(
+    () => buildFromDesign(day, design, sheriff),
+    [day, design, sheriff]
+  );
+  const walk = useMemo(
+    () => evaluate(design.steps, terrain),
+    [design.steps, terrain]
+  );
 
   const map: PublicMap = built.ok
     ? toPublicMap(built.map)
@@ -64,7 +114,13 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
         day,
         sheriff,
         terrain,
-        plots: Array.from({ length: PLOTS }, () => ({ look: 0, assayLo: 0, assayHi: 20, pyrite: false, smudged: false })),
+        plots: Array.from({ length: PLOTS }, () => ({
+          look: 0,
+          assayLo: 0,
+          assayHi: 20,
+          pyrite: false,
+          smudged: false,
+        })),
         riddle: [],
       };
 
@@ -94,7 +150,9 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
     const next: Terrain = { ...landFor(day, variant), landmarks: [] };
     update({
       variant,
-      landmarks: design.landmarks.filter((l) => !isRiver(next, l.cell) && !isRail(next, l.cell)),
+      landmarks: design.landmarks.filter(
+        (l) => !isRiver(next, l.cell) && !isRail(next, l.cell)
+      ),
     });
   };
 
@@ -116,19 +174,29 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
   const startKind = start && start.t === 'start' ? start.kind : null;
   const startPick = start && start.t === 'start' ? start.pick : undefined;
   const legs = design.steps.slice(1).filter((s): s is Leg => s.t !== 'start');
-  const placedKinds = KINDS.filter((k) => design.landmarks.some((l) => l.kind === k));
-  const twins = startKind !== null && design.landmarks.filter((l) => l.kind === startKind).length > 1;
+  const placedKinds = KINDS.filter((k) =>
+    design.landmarks.some((l) => l.kind === k)
+  );
+  const twins =
+    startKind !== null &&
+    design.landmarks.filter((l) => l.kind === startKind).length > 1;
   const anchors = placedKinds.filter((k) => k !== startKind);
 
-  const setStart = (next: LandmarkKind, pick?: { rel: 'nearest' | 'farthest'; to: LandmarkKind }) => {
-    const first: Step = pick ? { t: 'start', kind: next, pick } : { t: 'start', kind: next };
+  const setStart = (next: LandmarkKind, pick?: StartPick) => {
+    const first: Step = pick
+      ? { t: 'start', kind: next, pick }
+      : { t: 'start', kind: next };
     update({ steps: [first, ...legs] });
   };
   const setLegs = (next: Leg[]) => {
-    const first: Step = start && start.t === 'start' ? start : { t: 'start', kind: placedKinds[0] ?? 'well' };
+    const first: Step =
+      start && start.t === 'start'
+        ? start
+        : { t: 'start', kind: placedKinds[0] ?? 'well' };
     update({ steps: [first, ...next] });
   };
-  const changeLeg = (index: number, leg: Leg) => setLegs(legs.map((l, i) => (i === index ? leg : l)));
+  const changeLeg = (index: number, leg: Leg) =>
+    setLegs(legs.map((l, i) => (i === index ? leg : l)));
 
   // ----- Gold -----
 
@@ -137,7 +205,12 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
       setNote('That plot is the Mother Lode. Tricks go elsewhere.');
       return;
     }
-    const next = { fools: [...design.fools], vein: design.vein, forgedHigh: design.forgedHigh, forgedLow: design.forgedLow };
+    const next = {
+      fools: [...design.fools],
+      vein: design.vein,
+      forgedHigh: design.forgedHigh,
+      forgedLow: design.forgedLow,
+    };
     // The plot the chosen trick leaves is handed to whatever trick was on the tapped plot.
     const from = tool === 'fools' ? (next.fools[foolTurn] ?? -1) : next[tool];
     if (next.fools.includes(cell) && tool === 'fools') return;
@@ -162,13 +235,19 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
       const res = await postDesign(design);
       onPosted(res.day);
     } catch (error) {
-      setNote(error instanceof Error ? error.message : 'The map could not be posted.');
+      setNote(
+        error instanceof Error ? error.message : 'The map could not be posted.'
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  const status = note ?? (built.ok ? `Fair map. The Mother Lode lies under ${plotLabel(built.map.lode)}.` : built.reason);
+  const status =
+    note ??
+    (built.ok
+      ? `Fair map. The Mother Lode lies under ${plotLabel(built.map.lode)}.`
+      : built.reason);
 
   return (
     <>
@@ -187,8 +266,14 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
 
       <div className="tabs" role="tablist" aria-label="Design steps">
         {(['land', 'riddle', 'gold'] as const).map((t, i) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {i + 1}. {t === 'land' ? 'Land' : t === 'riddle' ? 'Riddle' : 'Gold'}
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+          >
+            {i + 1}.{' '}
+            {t === 'land' ? 'Land' : t === 'riddle' ? 'Riddle' : 'Gold'}
           </button>
         ))}
       </div>
@@ -200,17 +285,26 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
           picks={[]}
           plan={plan}
           bare={!built.ok || tab !== 'gold'}
-          onTap={tab === 'land' ? tapLand : tab === 'gold' ? tapGold : undefined}
+          onTap={
+            tab === 'land' ? tapLand : tab === 'gold' ? tapGold : undefined
+          }
         />
       </div>
 
       <section className="panel">
         {tab === 'land' && (
           <>
-            <p className="fine">Choose a landmark, then tap a plot to build it. Tap a landmark to remove it. Two of a kind make a harder riddle.</p>
+            <p className="fine">
+              Choose a landmark, then tap a plot to build it. Tap a landmark to
+              remove it. Two of a kind make a harder riddle.
+            </p>
             <div className="chips">
               {KINDS.map((k) => (
-                <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
+                <button
+                  key={k}
+                  aria-pressed={kind === k}
+                  onClick={() => setKind(k)}
+                >
                   {KIND_NAMES[k]}
                 </button>
               ))}
@@ -225,7 +319,11 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
           <>
             <div className="row">
               <label htmlFor="start">Begin at</label>
-              <select id="start" value={startKind ?? ''} onChange={(e) => setStart(kindOf(e.target.value))}>
+              <select
+                id="start"
+                value={startKind ?? ''}
+                onChange={(e) => setStart(kindOf(e.target.value))}
+              >
                 {startKind === null && <option value="">choose</option>}
                 {placedKinds.map((k) => (
                   <option key={k} value={k}>
@@ -240,29 +338,69 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
                 <select
                   id="rel"
                   value={startPick?.rel ?? ''}
-                  onChange={(e) =>
-                    setStart(startKind, {
-                      rel: e.target.value === 'farthest' ? 'farthest' : 'nearest',
-                      to: startPick?.to ?? anchors[0] ?? 'well',
-                    })
-                  }
+                  onChange={(e) => {
+                    const rel = e.target.value;
+                    if (rel === 'side')
+                      setStart(startKind, {
+                        rel: 'side',
+                        side: 'N',
+                        of: 'rail',
+                      });
+                    else
+                      setStart(startKind, {
+                        rel: rel === 'farthest' ? 'farthest' : 'nearest',
+                        to:
+                          startPick && startPick.rel !== 'side'
+                            ? startPick.to
+                            : (anchors[0] ?? 'well'),
+                      });
+                  }}
                 >
                   {!startPick && <option value="">choose</option>}
                   <option value="nearest">nearest</option>
                   <option value="farthest">farthest from</option>
+                  <option value="side">standing</option>
                 </select>
-                <select
-                  aria-label="Landmark to measure from"
-                  value={startPick?.to ?? ''}
-                  onChange={(e) => setStart(startKind, { rel: startPick?.rel ?? 'nearest', to: kindOf(e.target.value) })}
-                >
-                  {!startPick && <option value="">choose</option>}
-                  {anchors.map((k) => (
-                    <option key={k} value={k}>
-                      {KIND_NAMES[k]}
-                    </option>
-                  ))}
-                </select>
+                {startPick?.rel === 'side' ? (
+                  <select
+                    aria-label="Which side"
+                    value={`${startPick.side}-${startPick.of}`}
+                    onChange={(e) => {
+                      const [side, of] = e.target.value.split('-');
+                      setStart(startKind, {
+                        rel: 'side',
+                        side: dirOf(side ?? 'N'),
+                        of: of === 'river' ? 'river' : 'rail',
+                      });
+                    }}
+                  >
+                    <option value="N-rail">north of the railway</option>
+                    <option value="S-rail">south of the railway</option>
+                    <option value="E-river">east of the river</option>
+                    <option value="W-river">west of the river</option>
+                  </select>
+                ) : (
+                  <select
+                    aria-label="Landmark to measure from"
+                    value={startPick?.to ?? ''}
+                    onChange={(e) =>
+                      setStart(startKind, {
+                        rel:
+                          startPick?.rel === 'farthest'
+                            ? 'farthest'
+                            : 'nearest',
+                        to: kindOf(e.target.value),
+                      })
+                    }
+                  >
+                    {!startPick && <option value="">choose</option>}
+                    {anchors.map((k) => (
+                      <option key={k} value={k}>
+                        {KIND_NAMES[k]}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             )}
             {legs.map((leg, i) => (
@@ -282,7 +420,13 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
                   <option value="walk">Walk</option>
                   <option value="until">Go until</option>
                 </select>
-                <select aria-label={`Leg ${i + 1} direction`} value={leg.dir} onChange={(e) => changeLeg(i, { ...leg, dir: dirOf(e.target.value) })}>
+                <select
+                  aria-label={`Leg ${i + 1} direction`}
+                  value={leg.dir}
+                  onChange={(e) =>
+                    changeLeg(i, { ...leg, dir: dirOf(e.target.value) })
+                  }
+                >
                   {DIR_LIST.map((d) => (
                     <option key={d} value={d}>
                       {DIR_NAMES[d]}
@@ -290,7 +434,13 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
                   ))}
                 </select>
                 {leg.t === 'walk' ? (
-                  <select aria-label={`Leg ${i + 1} paces`} value={leg.count} onChange={(e) => changeLeg(i, { ...leg, count: Number(e.target.value) })}>
+                  <select
+                    aria-label={`Leg ${i + 1} paces`}
+                    value={leg.count}
+                    onChange={(e) =>
+                      changeLeg(i, { ...leg, count: Number(e.target.value) })
+                    }
+                  >
                     {[1, 2, 3, 4].map((n) => (
                       <option key={n} value={n}>
                         {n} pace{n === 1 ? '' : 's'}
@@ -301,25 +451,50 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
                   <select
                     aria-label={`Leg ${i + 1} target`}
                     value={leg.feature}
-                    onChange={(e) => changeLeg(i, { ...leg, feature: e.target.value === 'rail' ? 'rail' : 'river' })}
+                    onChange={(e) =>
+                      changeLeg(i, {
+                        ...leg,
+                        feature:
+                          e.target.value === 'rail'
+                            ? 'rail'
+                            : e.target.value === 'edge'
+                              ? 'edge'
+                              : 'river',
+                      })
+                    }
                   >
                     <option value="river">the river</option>
                     <option value="rail">the railway</option>
+                    <option value="edge">the map&rsquo;s edge</option>
                   </select>
                 )}
-                <button className="link" aria-label={`Remove leg ${i + 1}`} onClick={() => setLegs(legs.filter((_, j) => j !== i))}>
+                <button
+                  className="link"
+                  aria-label={`Remove leg ${i + 1}`}
+                  onClick={() => setLegs(legs.filter((_, j) => j !== i))}
+                >
                   &times;
                 </button>
               </div>
             ))}
             <div className="row">
               {legs.length < MAX_LEGS && (
-                <button className="link" onClick={() => setLegs([...legs, { t: 'walk', dir: 'N', count: 1 }])}>
+                <button
+                  className="link"
+                  onClick={() =>
+                    setLegs([...legs, { t: 'walk', dir: 'N', count: 1 }])
+                  }
+                >
                   + Add a leg
                 </button>
               )}
               {built.ok && (
-                <button className="link" onClick={() => update({ wordSeed: (design.wordSeed + 1) % 10000 })}>
+                <button
+                  className="link"
+                  onClick={() =>
+                    update({ wordSeed: (design.wordSeed + 1) % 10000 })
+                  }
+                >
                   Reword
                 </button>
               )}
@@ -338,22 +513,43 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
           <>
             <div className="chips">
               {TRICK_LIST.map((t) => (
-                <button key={t} aria-pressed={tool === t} onClick={() => setTool(t)}>
+                <button
+                  key={t}
+                  aria-pressed={tool === t}
+                  onClick={() => setTool(t)}
+                >
                   {TRICKS[t].name}
                 </button>
               ))}
             </div>
-            <p className="fine">{TRICKS[tool].about} Tap a plot to move it there.</p>
+            <p className="fine">
+              {TRICKS[tool].about} Tap a plot to move it there.
+            </p>
             <div className="row">
-              <div className="seg small" role="group" aria-label="Preview what players see">
-                <button aria-pressed={layer === 'ground'} onClick={() => setLayer('ground')}>
+              <div
+                className="seg small"
+                role="group"
+                aria-label="Preview what players see"
+              >
+                <button
+                  aria-pressed={layer === 'ground'}
+                  onClick={() => setLayer('ground')}
+                >
                   Ground
                 </button>
-                <button aria-pressed={layer === 'assay'} onClick={() => setLayer('assay')}>
+                <button
+                  aria-pressed={layer === 'assay'}
+                  onClick={() => setLayer('assay')}
+                >
                   Assays
                 </button>
               </div>
-              <button className="link" onClick={() => update({ goldSeed: (design.goldSeed + 1) % 10000 })}>
+              <button
+                className="link"
+                onClick={() =>
+                  update({ goldSeed: (design.goldSeed + 1) % 10000 })
+                }
+              >
                 Reshuffle the honest gold
               </button>
             </div>
@@ -361,11 +557,18 @@ export const SheriffEditor = ({ day, sheriff, initial, alreadyPosted, onClose, o
         )}
       </section>
 
-      <p className={built.ok && !note ? 'note good' : 'note bad'} aria-live="polite">
+      <p
+        className={built.ok && !note ? 'note good' : 'note bad'}
+        aria-live="polite"
+      >
         {status}
       </p>
       <footer className="controls">
-        <button className="cta wide" disabled={!built.ok || busy} onClick={() => void post()}>
+        <button
+          className="cta wide"
+          disabled={!built.ok || busy}
+          onClick={() => void post()}
+        >
           {alreadyPosted ? 'Post changes' : `Post the map for Day ${day}`}
         </button>
       </footer>

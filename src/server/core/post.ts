@@ -1,20 +1,26 @@
 import { context, reddit, redis } from '@devvit/web/server';
-import { closeDay, dayOf } from './game';
+import { closeDay, dayOf, getMap } from './game';
+import { riddleTease } from '../../shared/riddle';
 
 const postKey = (postId: string): string => `post:${postId}`;
 const dayPostKey = (day: number): string => `day:${day}:post`;
 
 /** Which day a post belongs to, or null for a post this app did not record. */
-export const dayOfPost = async (postId: string | undefined): Promise<number | null> => {
+export const dayOfPost = async (
+  postId: string | undefined
+): Promise<number | null> => {
   if (!postId) return null;
   const raw = await redis.get(postKey(postId));
   return raw === undefined ? null : Number(raw);
 };
 
-const isPostId = (id: string | undefined): id is `t3_${string}` => id?.startsWith('t3_') ?? false;
+const isPostId = (id: string | undefined): id is `t3_${string}` =>
+  id?.startsWith('t3_') ?? false;
 
 /** The post this app made for a day, if any. */
-export const postOfDay = async (day: number): Promise<`t3_${string}` | null> => {
+export const postOfDay = async (
+  day: number
+): Promise<`t3_${string}` | null> => {
   const id = await redis.get(dayPostKey(day));
   return isPostId(id) ? id : null;
 };
@@ -23,13 +29,18 @@ export const postOfDay = async (day: number): Promise<`t3_${string}` | null> => 
  * Create the post for today's map. Does nothing if today already has one,
  * so the scheduler and the menu item cannot double-post.
  */
-export const createDailyPost = async (): Promise<{ id: string; created: boolean }> => {
+export const createDailyPost = async (): Promise<{
+  id: string;
+  created: boolean;
+}> => {
   const day = dayOf(Date.now());
   const existing = await redis.get(dayPostKey(day));
   if (existing) return { id: existing, created: false };
 
+  // Each day's title quotes its own riddle, so the feed shows something new every day.
+  const tease = riddleTease((await getMap(redis, day)).riddle);
   const post = await reddit.submitCustomPost({
-    title: `Claim Jumper · Day ${day} · Three claims. Split the gold. Solve the riddle.`,
+    title: `Claim Jumper · Day ${day} · "${tease}"`,
   });
   await redis.set(postKey(post.id), String(day));
   await redis.set(dayPostKey(day), post.id);
@@ -45,14 +56,20 @@ const FLAIR_BATCH = 100;
  * twice: the comment is only posted the first time. Each step fails alone,
  * so a subreddit without user flair still gets its results comment.
  */
-export const announceDay = async (day: number, todayPostId: string): Promise<void> => {
+export const announceDay = async (
+  day: number,
+  todayPostId: string
+): Promise<void> => {
   const { first, flairs, summary } = await closeDay(redis, day);
   const subredditName = context.subredditName;
 
   if (subredditName) {
     for (let i = 0; i < flairs.length; i += FLAIR_BATCH) {
       try {
-        await reddit.setUserFlairBatch(subredditName, flairs.slice(i, i + FLAIR_BATCH));
+        await reddit.setUserFlairBatch(
+          subredditName,
+          flairs.slice(i, i + FLAIR_BATCH)
+        );
       } catch (error) {
         console.error(`Flair for day ${day} failed: ${error}`);
       }
@@ -62,9 +79,17 @@ export const announceDay = async (day: number, todayPostId: string): Promise<voi
   const postId = await redis.get(dayPostKey(day));
   if (!first || !isPostId(postId)) return;
   try {
-    const link = isPostId(todayPostId) ? `https://www.reddit.com/comments/${todayPostId.slice(3)}` : null;
-    const text = link ? `${summary}\n\n[Today's map is up: Day ${day + 1}](${link})` : summary;
-    const comment = await reddit.submitComment({ id: postId, text, runAs: 'APP' });
+    const link = isPostId(todayPostId)
+      ? `https://www.reddit.com/comments/${todayPostId.slice(3)}`
+      : null;
+    const text = link
+      ? `${summary}\n\n[Today's map is up: Day ${day + 1}](${link})`
+      : summary;
+    const comment = await reddit.submitComment({
+      id: postId,
+      text,
+      runAs: 'APP',
+    });
     await comment.distinguish(true);
   } catch (error) {
     console.error(`Results comment for day ${day} failed: ${error}`);

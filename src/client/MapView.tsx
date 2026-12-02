@@ -399,7 +399,7 @@ export const MapView = ({
           opacity="0.9"
         />
       </g>
-      <g stroke={INK}>
+      <g stroke={INK} opacity={truth ? 0.3 : 1}>
         <path
           d={`M0 ${railY - 7}H${W * CELL}M0 ${railY + 7}H${W * CELL}`}
           strokeWidth="2.4"
@@ -449,6 +449,7 @@ export const MapView = ({
       <g
         fill="none"
         stroke={INK}
+        opacity={truth ? 0.6 : 1}
         strokeWidth="2.2"
         strokeLinejoin="round"
         strokeLinecap="round"
@@ -456,7 +457,11 @@ export const MapView = ({
         {terrain.landmarks.map((l) => (
           <g
             key={`${l.kind}-${l.cell}`}
-            transform={`translate(${cx(l.cell) - 14} ${cy(l.cell) - 20}) scale(0.92)`}
+            transform={
+              truth
+                ? `translate(${xOf(l.cell) * CELL + 84} ${yOf(l.cell) * CELL + 15}) scale(0.4)`
+                : `translate(${cx(l.cell) - 14} ${cy(l.cell) - 20}) scale(0.92)`
+            }
           >
             {GLYPHS[l.kind]}
           </g>
@@ -549,12 +554,12 @@ export const MapView = ({
                   strokeWidth="5"
                   paintOrder="stroke"
                 >
-                  {count === 0 ? 'none' : `÷${count}`}
+                  {`÷${count}`}
                 </text>
                 {isLode && (
                   <path
                     className="lode-star"
-                    d={`M${x + 50} ${y + 2}l5 11l12 1l-9 8l3 12l-11 -7l-11 7l3 -12l-9 -8l12 -1z`}
+                    d={`M${x + 15} ${y + 3}l5 11l12 1l-9 8l3 12l-11 -7l-11 7l3 -12l-9 -8l12 -1z`}
                     fill={GOLD}
                     stroke={INK}
                     strokeWidth="1.6"
@@ -659,10 +664,24 @@ export const MapView = ({
           );
         })}
 
-      {/* Stakes. */}
-      {picks.map((cell, i) => (
-        <Stake key={`s${cell}`} cell={cell} n={i + 1} />
-      ))}
+      {/* Stakes, or on a results map a plain outline, so no flag covers a number. */}
+      {truth
+        ? picks.map((cell) => (
+            <rect
+              key={`o${cell}`}
+              x={xOf(cell) * CELL + 3}
+              y={yOf(cell) * CELL + 3}
+              width={CELL - 6}
+              height={CELL - 6}
+              rx="3"
+              fill="none"
+              stroke={RED}
+              strokeWidth="5"
+            />
+          ))
+        : picks.map((cell, i) => (
+            <Stake key={`s${cell}`} cell={cell} n={i + 1} />
+          ))}
 
       {/* Tap targets, one button per plot. */}
       {onTap &&

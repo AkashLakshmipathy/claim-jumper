@@ -1,5 +1,11 @@
 import { hashSeed, mulberry32 } from './rng';
-import { CLAIMS_PER_DAY, PLOTS, plotLabel, type PublicPlot, type SecretMap } from './types';
+import {
+  CLAIMS_PER_DAY,
+  PLOTS,
+  plotLabel,
+  type PublicPlot,
+  type SecretMap,
+} from './types';
 
 /** Number of computer-played prospectors ("locals") on every map. */
 export const LOCALS = 30;
@@ -21,13 +27,18 @@ export const localsCounts = (map: SecretMap): number[] => {
   const counts: number[] = Array.from({ length: PLOTS }, () => 0);
   // Locals cannot read riddles. They pass over the lode's plain-looking ground
   // like any dull plot, so solving the riddle is what pays.
-  const weights = map.plots.map((p, cell) => (cell === map.lode ? 4 : Math.pow(apparentGold(p), 1.6) + 4));
+  const weights = map.plots.map((p, cell) =>
+    cell === map.lode ? 4 : Math.pow(apparentGold(p), 1.6) + 4
+  );
 
   for (let i = 0; i < LOCALS; i++) {
     const chosen = new Set<number>();
     if (i < OLD_TIMERS) chosen.add(map.lode);
     while (chosen.size < CLAIMS_PER_DAY) {
-      const total = weights.reduce((sum, w, cell) => (chosen.has(cell) ? sum : sum + w), 0);
+      const total = weights.reduce(
+        (sum, w, cell) => (chosen.has(cell) ? sum : sum + w),
+        0
+      );
       let roll = rng() * total;
       for (let cell = 0; cell < PLOTS; cell++) {
         if (chosen.has(cell)) continue;
@@ -49,13 +60,18 @@ export const round1 = (value: number): number => Math.round(value * 10) / 10;
  * A valid set of picks: exactly `need` different plots on the map. A player
  * who surveyed a plot stakes one claim fewer.
  */
-export const validPicks = (picks: readonly number[], need: number = CLAIMS_PER_DAY): boolean =>
+export const validPicks = (
+  picks: readonly number[],
+  need: number = CLAIMS_PER_DAY
+): boolean =>
   picks.length === need &&
   new Set(picks).size === need &&
   picks.every((p) => Number.isInteger(p) && p >= 0 && p < PLOTS);
 
 /**
- * Gold a player takes home. `counts` must already include this player on
+ * Gold a player takes home. Each plot pays a whole-number share, and the
+ * haul is their sum, so the split shown plot by plot always adds up.
+ * `counts` must already include this player on
  * each plot they picked. Gold on a plot is split evenly between its diggers.
  */
 export const haulFor = (
@@ -63,12 +79,10 @@ export const haulFor = (
   counts: readonly number[],
   picks: readonly number[]
 ): number =>
-  round1(
-    picks.reduce((sum, cell) => {
-      const diggers = counts[cell] ?? 0;
-      return diggers > 0 ? sum + (gold[cell] ?? 0) / diggers : sum;
-    }, 0)
-  );
+  picks.reduce((sum, cell) => {
+    const diggers = counts[cell] ?? 0;
+    return diggers > 0 ? sum + Math.round((gold[cell] ?? 0) / diggers) : sum;
+  }, 0);
 
 /** One-line newspaper headline for a finished day. */
 export const headline = (map: SecretMap, counts: readonly number[]): string => {
@@ -96,16 +110,27 @@ export const UNSOLVED_BOUNTY = 40;
  * fool's gold or under a forged-high assay, plus a bonus if no real player
  * found the Mother Lode. A day with no real players pays nothing.
  */
-export const sheriffTake = (map: SecretMap, realPicks: readonly (readonly number[])[]): number => {
-  if (realPicks.length === 0) return 0;
-  let fooled = 0;
-  let solved = false;
+export const sheriffCatch = (
+  map: SecretMap,
+  realPicks: readonly (readonly number[])[]
+): { caught: number; solvers: number } => {
+  let caught = 0;
+  let solvers = 0;
   for (const picks of realPicks) {
     for (const cell of picks) {
       const trick = map.tricks[cell];
-      if (trick === 'fools' || trick === 'forgedHigh') fooled++;
-      if (cell === map.lode) solved = true;
+      if (trick === 'fools' || trick === 'forgedHigh') caught++;
+      if (cell === map.lode) solvers++;
     }
   }
-  return fooled * FOOLED_BOUNTY + (solved ? 0 : UNSOLVED_BOUNTY);
+  return { caught, solvers };
+};
+
+export const sheriffTake = (
+  map: SecretMap,
+  realPicks: readonly (readonly number[])[]
+): number => {
+  if (realPicks.length === 0) return 0;
+  const { caught, solvers } = sheriffCatch(map, realPicks);
+  return caught * FOOLED_BOUNTY + (solvers > 0 ? 0 : UNSOLVED_BOUNTY);
 };

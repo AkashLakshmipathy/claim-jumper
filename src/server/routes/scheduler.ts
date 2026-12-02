@@ -12,7 +12,10 @@ scheduler.post('/daily-post', async (c) => {
     await announceDay(dayOf(Date.now()) - 1, post.id).catch((error: unknown) =>
       console.error(`Announcing yesterday failed: ${error}`)
     );
-    return c.json({ status: 'success', postId: post.id, created: post.created }, 200);
+    return c.json(
+      { status: 'success', postId: post.id, created: post.created },
+      200
+    );
   } catch (error) {
     console.error(`Daily post failed: ${error}`);
     return c.json({ status: 'error' }, 500);

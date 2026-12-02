@@ -34,6 +34,10 @@ export type StateResponse = {
   myGold: number[] | null;
   /** True when one of `myPicks` is the Mother Lode. */
   myLode: boolean;
+  /** True once this player has shared today's filed claims as a comment. */
+  sharedToday: boolean;
+  /** How many dug yesterday's Mother Lode, locals included. A hook for the feed. */
+  yesterdayFinders: number | null;
   /** Yesterday's map, offered to new players as an instant practice dig. */
   practiceMap: PublicMap | null;
   /** Real players who have filed claims on `postDay` so far. */
@@ -45,7 +49,7 @@ export type StateResponse = {
   /** Signs other players have planted on this map so far. */
   signs: SignView[];
   /** The plot this player surveyed today, with its true gold. */
-  mySurvey: { cell: number; gold: number } | null;
+  mySurvey: { cell: number; gold: number; atLeast: boolean } | null;
   /** Claims this player stakes today: three, or two after a survey. */
   claimsNeeded: number;
 };
@@ -67,6 +71,8 @@ export type Reveal = {
   top: LeaderRow[];
   /** Everyone who dug the Mother Lode, locals included. */
   solved: number;
+  /** Real players who dug the Mother Lode. */
+  finders: number;
   headline: string;
   /** Gold the Sheriff earned. Null when the game made the map. */
   sheriffTake: number | null;
@@ -75,15 +81,23 @@ export type Reveal = {
   signs: SignVerdict[];
   /** True once this player has posted this day's result as a comment. */
   shared: boolean;
+  /** Set when the viewer was this day's Sheriff: what their map earned. */
+  mySheriff: { bounty: number; caught: number; solvers: number } | null;
 };
 
 export type ShareResponse = { type: 'share'; day: number };
+export type ShareKind = 'result' | 'filed';
 
 export type ClaimRequest = { picks: number[] };
 export type ClaimResponse = { type: 'claim'; picks: number[]; streak: number };
 export type ErrorResponse = { type: 'error'; message: string };
 
-export type DeskResponse = { type: 'desk'; day: number; design: Design; submitted: boolean };
+export type DeskResponse = {
+  type: 'desk';
+  day: number;
+  design: Design;
+  submitted: boolean;
+};
 export type PostedResponse = { type: 'posted'; day: number };
 
 /** A sign as shown on an open map. `honest` of `total` is the author's record. */
@@ -106,5 +120,11 @@ export type SignVerdict = {
   dug: number;
 };
 
-export type SurveyResponse = { type: 'survey'; cell: number; gold: number };
+/** `atLeast`: the plot holds this much or more; the rope reached no further. */
+export type SurveyResponse = {
+  type: 'survey';
+  cell: number;
+  gold: number;
+  atLeast: boolean;
+};
 export type SignResponse = { type: 'sign'; sign: SignView };

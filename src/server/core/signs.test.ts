@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { generateMap } from '../../shared/map';
+import { generateMap, SURVEY_DEPTH } from '../../shared/map';
 import { PHRASES, signIsTrue } from '../../shared/signs';
-import { fileClaim, GameError, getReveal, getState, LAUNCH_MS, plantSign, surveyPlot } from './game';
+import {
+  fileClaim,
+  GameError,
+  getReveal,
+  getState,
+  LAUNCH_MS,
+  plantSign,
+  surveyPlot,
+} from './game';
 import { memoryStore } from './store';
 
 const DAY = 86_400_000;
-const at = (day: number): number => LAUNCH_MS + (day - 1) * DAY + 12 * 3_600_000;
+const at = (day: number): number =>
+  LAUNCH_MS + (day - 1) * DAY + 12 * 3_600_000;
 const ann = { id: 't2_ann', name: 'ann' };
 const bob = { id: 't2_bob', name: 'bob' };
-const phrase = (text: string): number => PHRASES.findIndex((p) => p.text === text);
+const phrase = (text: string): number =>
+  PHRASES.findIndex((p) => p.text === text);
 const RICH = phrase('Struck gold here');
 const DRY = phrase('Dry hole');
 
@@ -17,23 +27,40 @@ describe('survey', () => {
     const store = memoryStore();
     const map = generateMap(3);
     const res = await surveyPlot(store, ann, 3, 7, at(3));
-    expect(res).toEqual({ type: 'survey', cell: 7, gold: map.gold[7] });
+    const gold = map.gold[7] ?? 0;
+    const reading =
+      gold >= SURVEY_DEPTH
+        ? { cell: 7, gold: SURVEY_DEPTH, atLeast: true }
+        : { cell: 7, gold, atLeast: false };
+    expect(res).toEqual({ type: 'survey', ...reading });
 
     const state = await getState(store, ann, 3, at(3));
-    expect(state.mySurvey).toEqual({ cell: 7, gold: map.gold[7] });
+    expect(state.mySurvey).toEqual(reading);
     expect(state.claimsNeeded).toBe(2);
-    await expect(fileClaim(store, ann, 3, [1, 2, 3], at(3))).rejects.toThrow(GameError);
-    expect((await fileClaim(store, ann, 3, [1, 2], at(3))).picks).toEqual([1, 2]);
+    await expect(fileClaim(store, ann, 3, [1, 2, 3], at(3))).rejects.toThrow(
+      GameError
+    );
+    expect((await fileClaim(store, ann, 3, [1, 2], at(3))).picks).toEqual([
+      1, 2,
+    ]);
   });
 
   it('allows one survey a day, before filing, on a real plot', async () => {
     const store = memoryStore();
-    await expect(surveyPlot(store, ann, 3, 25, at(3))).rejects.toThrow(GameError);
-    await expect(surveyPlot(store, null, 3, 1, at(3))).rejects.toThrow(GameError);
+    await expect(surveyPlot(store, ann, 3, 25, at(3))).rejects.toThrow(
+      GameError
+    );
+    await expect(surveyPlot(store, null, 3, 1, at(3))).rejects.toThrow(
+      GameError
+    );
     await surveyPlot(store, ann, 3, 1, at(3));
-    await expect(surveyPlot(store, ann, 3, 2, at(3))).rejects.toThrow(GameError);
+    await expect(surveyPlot(store, ann, 3, 2, at(3))).rejects.toThrow(
+      GameError
+    );
     await fileClaim(store, bob, 3, [1, 2, 3], at(3));
-    await expect(surveyPlot(store, bob, 3, 4, at(3))).rejects.toThrow(GameError);
+    await expect(surveyPlot(store, bob, 3, 4, at(3))).rejects.toThrow(
+      GameError
+    );
   });
 
   it('tells nobody else, and scores a two-claim player', async () => {
@@ -53,13 +80,23 @@ describe('survey', () => {
 describe('signs', () => {
   it('needs filed claims, a real plot, and a listed phrase', async () => {
     const store = memoryStore();
-    await expect(plantSign(store, ann, 3, 4, RICH, at(3))).rejects.toThrow(GameError);
+    await expect(plantSign(store, ann, 3, 4, RICH, at(3))).rejects.toThrow(
+      GameError
+    );
     await fileClaim(store, ann, 3, [1, 2, 3], at(3));
-    await expect(plantSign(store, ann, 3, 99, RICH, at(3))).rejects.toThrow(GameError);
-    await expect(plantSign(store, ann, 3, 4, 42, at(3))).rejects.toThrow(GameError);
-    await expect(plantSign(store, ann, 3, 4, Number.NaN, at(3))).rejects.toThrow(GameError);
+    await expect(plantSign(store, ann, 3, 99, RICH, at(3))).rejects.toThrow(
+      GameError
+    );
+    await expect(plantSign(store, ann, 3, 4, 42, at(3))).rejects.toThrow(
+      GameError
+    );
+    await expect(
+      plantSign(store, ann, 3, 4, Number.NaN, at(3))
+    ).rejects.toThrow(GameError);
     await plantSign(store, ann, 3, 4, RICH, at(3));
-    await expect(plantSign(store, ann, 3, 5, DRY, at(3))).rejects.toThrow(GameError);
+    await expect(plantSign(store, ann, 3, 5, DRY, at(3))).rejects.toThrow(
+      GameError
+    );
   });
 
   it('shows signs to everyone on the open map', async () => {
@@ -67,7 +104,9 @@ describe('signs', () => {
     await fileClaim(store, ann, 3, [1, 2, 3], at(3));
     await plantSign(store, ann, 3, 4, RICH, at(3));
     const seen = await getState(store, bob, 3, at(3));
-    expect(seen.signs).toEqual([{ cell: 4, phrase: RICH, name: 'ann', honest: 0, total: 0, mine: false }]);
+    expect(seen.signs).toEqual([
+      { cell: 4, phrase: RICH, name: 'ann', honest: 0, total: 0, mine: false },
+    ]);
     expect((await getState(store, ann, 3, at(3))).signs[0]?.mine).toBe(true);
   });
 
@@ -95,8 +134,14 @@ describe('signs', () => {
     await plantSign(store, ann, 4, 9, DRY, at(4));
     await plantSign(store, bob, 4, 8, DRY, at(4));
     const signs = (await getState(store, ann, 4, at(4))).signs;
-    expect(signs.find((s) => s.name === 'ann')).toMatchObject({ honest: 0, total: 1 });
-    expect(signs.find((s) => s.name === 'bob')).toMatchObject({ honest: 1, total: 1 });
+    expect(signs.find((s) => s.name === 'ann')).toMatchObject({
+      honest: 0,
+      total: 1,
+    });
+    expect(signs.find((s) => s.name === 'bob')).toMatchObject({
+      honest: 1,
+      total: 1,
+    });
   });
 
   it('checks every phrase against the truth', () => {
@@ -104,8 +149,12 @@ describe('signs', () => {
     const fools = map.tricks.indexOf('fools');
     const forged = map.tricks.indexOf('forgedHigh');
     const honest = map.tricks.indexOf('none');
-    expect(signIsTrue(phrase('The Mother Lode is here'), map, map.lode)).toBe(true);
-    expect(signIsTrue(phrase('The Mother Lode is here'), map, fools)).toBe(false);
+    expect(signIsTrue(phrase('The Mother Lode is here'), map, map.lode)).toBe(
+      true
+    );
+    expect(signIsTrue(phrase('The Mother Lode is here'), map, fools)).toBe(
+      false
+    );
     expect(signIsTrue(phrase('Sheriff’s trap'), map, fools)).toBe(true);
     expect(signIsTrue(phrase('Sheriff’s trap'), map, honest)).toBe(false);
     expect(signIsTrue(DRY, map, fools)).toBe(true);

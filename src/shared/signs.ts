@@ -22,7 +22,11 @@ export const RICH_GOLD = 25;
 export const POOR_GOLD = 10;
 
 /** Was the sign telling the truth about its plot? */
-export const signIsTrue = (phrase: number, map: SecretMap, cell: number): boolean => {
+export const signIsTrue = (
+  phrase: number,
+  map: SecretMap,
+  cell: number
+): boolean => {
   const gold = map.gold[cell] ?? 0;
   const trick = map.tricks[cell] ?? 'none';
   const forged = trick === 'forgedHigh' || trick === 'forgedLow';

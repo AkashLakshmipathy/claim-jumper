@@ -1,15 +1,25 @@
 @import 'tailwindcss';
 
+/*
+ * Claim Jumper: a frontier claims office, printed in 1870.
+ * Woodtype for anything shouted, old book italic for the riddle,
+ * plain serif for everything that must be read fast.
+ */
 :root {
   --paper: #efe3c8;
-  --paper-deep: #e6d6b4;
+  --paper-deep: #e2d2ae;
   --card: #fbf5e3;
   --ink: #2b2118;
   --sepia: #6b4f33;
+  --rule: rgba(107, 79, 51, 0.45);
   --red: #a3301f;
   --red-deep: #7e2416;
   --gold: #d1920f;
-  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  --shadow: rgba(43, 33, 24, 0.24);
+  --display: 'Rye', Georgia, 'Times New Roman', serif;
+  --hand: 'IM Fell English', Georgia, 'Iowan Old Style', serif;
+  --text: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  font-family: var(--text);
   color: var(--ink);
 }
 
@@ -18,48 +28,170 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background: var(--paper-deep);
   overscroll-behavior: none;
+  /* Grained paper: a soft light from the top and faint laid lines. */
+  background:
+    radial-gradient(
+      120% 70% at 50% 0%,
+      rgba(255, 248, 225, 0.6),
+      transparent 65%
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(107, 79, 51, 0.05) 0 1px,
+      transparent 1px 4px
+    ),
+    var(--paper-deep);
 }
 
-/* ---------- Shell: everything fits the viewport, nothing scrolls ---------- */
+/* ---------- Shell: one column on phones, map beside the play column on wide screens ---------- */
 
 .shell {
   height: 100dvh;
-  overflow-y: auto;
   max-width: 560px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   padding: 8px 10px 10px;
   box-sizing: border-box;
   position: relative;
+  overflow-y: auto;
+  /* Entry animations may reach past the edge; they must not add a scrollbar. */
+  overflow-x: hidden;
+}
+
+/* Every block keeps its height; only the map gives way. */
+.shell > * {
+  flex-shrink: 0;
+}
+
+.shell > .map-wrap {
+  flex: 0 1 min(calc(100vw - 20px), 540px);
+  min-height: min(250px, 68vw);
+}
+
+@media (min-width: 760px) and (min-height: 460px) {
+  .shell {
+    max-width: 1120px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    /* badge, header, riddle, tip, card, note, spare, buttons, small link */
+    grid-template-rows: repeat(6, auto) 1fr auto auto;
+    column-gap: 20px;
+    row-gap: 0;
+    padding: 14px 18px;
+    overflow: hidden;
+  }
+
+  .shell > * {
+    grid-column: 2;
+    margin-bottom: 8px;
+    min-width: 0;
+  }
+
+  .shell > .map-wrap {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    margin: 0;
+    min-height: 0;
+  }
+
+  .shell > .badge {
+    grid-row: 1;
+  }
+  .shell > .bar {
+    grid-row: 2;
+  }
+  .shell > .riddle,
+  .shell > .tabs {
+    grid-row: 3;
+  }
+  .shell > .coach {
+    grid-row: 4;
+  }
+  .shell > .card,
+  .shell > .panel {
+    grid-row: 5;
+    max-height: 46dvh;
+    overflow-y: auto;
+  }
+  .shell > .note {
+    grid-row: 6;
+  }
+  .shell > .controls {
+    grid-row: 8;
+    position: static;
+    margin-bottom: 0;
+    background: none;
+  }
+  .shell > .link.under {
+    grid-row: 9;
+    margin-bottom: 0;
+  }
+  .shell > .center {
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+  }
 }
 
 .center {
   margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--hand);
   font-style: italic;
+  font-size: 1.1rem;
   color: var(--sepia);
   text-align: center;
 }
+
+.spinner {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--sepia);
+  border-radius: 50%;
+  position: relative;
+  animation: spin 1.6s linear infinite;
+}
+
+.spinner::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 0;
+  height: 0;
+  margin-left: -4px;
+  border: 4px solid transparent;
+  border-bottom: 12px solid var(--red);
+}
+
+/* ---------- Header ---------- */
 
 .bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  flex: none;
   border-bottom: 3px double var(--ink);
   padding-bottom: 4px;
 }
 
+.bar-main {
+  min-width: 0;
+}
+
 h1 {
-  font-size: 1.25rem;
-  line-height: 1.1;
-  letter-spacing: 0.14em;
+  font-family: var(--display);
+  font-size: 1.32rem;
+  line-height: 1.05;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  font-weight: 700;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .sub {
@@ -68,76 +200,180 @@ h1 {
   color: var(--sepia);
 }
 
-.bar-main {
-  min-width: 0;
-}
-
 .bar .sub {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.streak {
-  font-size: 0.74rem;
-  color: var(--sepia);
-  white-space: nowrap;
-}
-
 .streak strong {
   color: var(--red);
 }
 
-/* ---------- Riddle ---------- */
+.bar-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 
-.riddle {
+.help {
+  display: flex;
+  gap: 5px;
+}
+
+.help button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background: var(--card);
+  box-shadow: 2px 2px 0 var(--shadow);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help button:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+/* ---------- Cards: letterpress tickets ---------- */
+
+.card,
+.riddle,
+.panel {
   background: var(--card);
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
-  box-shadow: 2px 2px 0 rgba(43, 33, 24, 0.25);
+  border-radius: 3px;
+  box-shadow: 3px 3px 0 var(--shadow);
+  position: relative;
 }
+
+.card {
+  padding: 7px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sepia);
+}
+
+.card-head span + span {
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-style: italic;
+}
+
+/* ---------- Riddle: a note you can tick off line by line ---------- */
 
 .riddle-head {
   width: 100%;
   display: flex;
   justify-content: space-between;
-  padding: 3px 9px;
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 10px 2px;
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--sepia);
   cursor: pointer;
 }
 
-.verse {
-  padding: 0 9px 5px;
+.riddle-head span + span {
+  letter-spacing: 0.02em;
+  text-transform: none;
   font-style: italic;
-  font-size: 0.8rem;
-  line-height: 1.28;
+}
+
+.riddle-intro {
+  padding: 0 10px;
+  font-size: 0.74rem;
+  font-style: italic;
+  color: var(--sepia);
+}
+
+.verse {
+  padding: 0 6px 6px;
+  font-family: var(--hand);
+  font-style: italic;
+  font-size: 1rem;
+  line-height: 1.17;
 }
 
 .verse span {
   display: block;
 }
 
+.verse li button {
+  display: block;
+  width: 100%;
+  padding: 1px 4px;
+  border-radius: 2px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Hover only where a pointer can hover: on touch it would stick after a tap. */
+@media (hover: hover) {
+  .verse li button:hover {
+    background: rgba(209, 146, 15, 0.14);
+  }
+
+  .plot-hit:hover {
+    fill: rgba(43, 33, 24, 0.07);
+  }
+
+  .sign-hit:hover {
+    fill: rgba(201, 165, 106, 0.35);
+  }
+}
+
+/* A walked line is struck through in red ink. */
+.verse li button[aria-pressed='true'] {
+  color: rgba(107, 79, 51, 0.62);
+  text-decoration: line-through;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 1.5px;
+}
+
+.verse.boxed {
+  border-top: 1px dashed var(--rule);
+  padding: 5px 0 0;
+}
+
 /* ---------- Map ---------- */
 
 .map-wrap {
-  flex: 1 1 0;
-  min-height: min(250px, 68vw);
   display: flex;
   justify-content: center;
   align-items: center;
   container-type: size;
 }
 
+/* The largest square that fits, mounted on a card like a framed survey sheet. */
 .map {
-  /* Largest square that fits the space left for the map. */
-  width: min(100cqw, 100cqh);
-  height: min(100cqw, 100cqh);
+  width: calc(min(100cqw, 100cqh) - 14px);
+  height: calc(min(100cqw, 100cqh) - 14px);
   box-sizing: border-box;
   border: 1.5px solid var(--ink);
-  box-shadow: 3px 3px 0 rgba(43, 33, 24, 0.3);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 4px var(--card),
+    0 0 0 5.5px var(--ink),
+    5px 5px 0 5px var(--shadow);
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
@@ -147,10 +383,11 @@ h1 {
   fill: transparent;
   cursor: pointer;
   outline: none;
+  transition: fill 0.12s;
 }
 
-.plot-hit:hover {
-  fill: rgba(43, 33, 24, 0.07);
+.plot-hit:active {
+  fill: rgba(163, 48, 31, 0.18);
 }
 
 .plot-hit:focus-visible {
@@ -164,6 +401,10 @@ h1 {
   stroke-width: 2.5;
 }
 
+.signpost {
+  pointer-events: none;
+}
+
 .stake {
   transform-box: fill-box;
   transform-origin: 100% 100%;
@@ -172,34 +413,12 @@ h1 {
 }
 
 .trail {
-  animation: walk 1.6s linear forwards;
+  animation: walk 1s 0.3s linear both;
   stroke-dashoffset: 600;
 }
 
-@keyframes plant {
-  from {
-    transform: translateY(-18px) rotate(-14deg);
-    opacity: 0;
-  }
-}
+/* ---------- Tips and notes ---------- */
 
-@keyframes walk {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-/* ---------- Notes, results, controls ---------- */
-
-.note {
-  min-height: 2.5em;
-  font-size: 0.8rem;
-  line-height: 1.25;
-  text-align: center;
-  color: var(--sepia);
-}
-
-/* First-dig tip: one line at a time, pointing up at the map. */
 .coach {
   position: relative;
   display: flex;
@@ -210,11 +429,10 @@ h1 {
   color: var(--card);
   border-radius: 3px;
   padding: 6px 9px;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   line-height: 1.25;
   min-height: calc(3 * 1.25em + 12px);
   box-sizing: border-box;
-  flex: none;
 }
 
 .coach::before {
@@ -235,37 +453,273 @@ h1 {
   font-size: 0.7rem;
 }
 
-.headline {
-  font-size: 0.95rem;
-  line-height: 1.2;
-  font-weight: 700;
+.note {
+  font-size: 0.8rem;
+  line-height: 1.25;
   text-align: center;
-  padding: 2px 4px;
-}
-
-.result {
-  background: var(--card);
-  border: 1.5px solid var(--ink);
-  padding: 6px 10px;
-  font-size: 0.82rem;
-}
-
-.haul strong {
-  font-size: 1.25rem;
-  color: var(--red);
-}
-
-.fine {
-  font-size: 0.72rem;
-  line-height: 1.3;
   color: var(--sepia);
 }
 
-.top {
-  margin-top: 4px;
-  border-top: 1px dashed var(--sepia);
-  padding-top: 3px;
+.note span,
+.fine .sign-line {
+  display: block;
+}
+
+.note.ask {
+  color: var(--ink);
+}
+
+.note.good {
+  color: #2f5d2a;
+}
+
+.note.bad {
+  color: var(--red-deep);
+}
+
+.note .row.center {
+  display: flex;
+}
+
+.note .new-tag {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sign-line {
+  font-style: italic;
+  color: var(--ink);
+}
+
+/* ---------- The claim ledger: three numbered slots ---------- */
+
+.rows li {
+  display: grid;
+  grid-template-columns: 22px 30px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 31px;
+  border-top: 1px dashed var(--rule);
+  font-size: 0.86rem;
+}
+
+.slot-n {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff8ea;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.slot-plot {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.slot-main {
+  color: var(--sepia);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-main strong {
+  color: var(--ink);
+  font-size: 1.02rem;
+}
+
+.slot-aside {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.slot-aside strong {
+  font-size: 1.02rem;
+}
+
+.slot-x {
+  width: 28px;
+  height: 28px;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--red-deep);
+  cursor: pointer;
+}
+
+.rows li.empty .slot-n {
+  background: transparent;
+  border: 1.5px dashed var(--sepia);
+  color: var(--sepia);
+}
+
+.rows li.empty .slot-plot {
+  color: var(--rule);
+}
+
+.rows li.empty .slot-main {
+  font-style: italic;
+}
+
+.rows li.lode {
+  background: linear-gradient(90deg, rgba(209, 146, 15, 0.28), transparent 85%);
+}
+
+.rows li.lode .slot-n {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.rows li.filled {
+  animation: slot 0.3s ease-out;
+}
+
+/* Only needed where the ledger shrinks to chips. */
+.note .only-compact {
+  display: none;
+}
+
+/* Phones: the staking ledger is one row of chips, so the map keeps its size. */
+@media (max-width: 759px) {
+  .ledger .card-head {
+    display: none;
+  }
+
+  .ledger {
+    padding: 5px 6px;
+  }
+
+  .rows.pickable {
+    display: flex;
+    gap: 6px;
+  }
+
+  .rows.pickable li {
+    flex: 1;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 5px;
+    min-height: 30px;
+    padding: 0 2px 0 5px;
+    border: 1.5px solid var(--rule);
+    border-radius: 3px;
+  }
+
+  .rows.pickable .slot-main {
+    display: none;
+  }
+
+  .rows.pickable li.filled {
+    background: rgba(209, 146, 15, 0.16);
+    border-color: var(--sepia);
+  }
+
+  .note .only-compact {
+    display: block;
+  }
+}
+
+/* ---------- Result cards ---------- */
+
+.big {
+  font-family: var(--display);
+  font-size: 1.55rem;
+  line-height: 1.12;
+  text-align: center;
+}
+
+.big.lode {
+  color: var(--red);
+}
+
+/* A glint of gold runs once across a struck lode. */
+.shine {
+  background: linear-gradient(
+    100deg,
+    var(--red) 0%,
+    var(--red) 40%,
+    var(--gold) 47%,
+    #fff3c4 50%,
+    var(--gold) 53%,
+    var(--red) 60%,
+    var(--red) 100%
+  );
+  background-size: 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: shine 1.6s 0.5s ease-out both;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 14px;
+  font-size: 0.88rem;
+}
+
+.fine {
+  font-size: 0.78rem;
+  line-height: 1.32;
+  color: var(--sepia);
+}
+
+.card .fine {
+  text-align: center;
+}
+
+.muted {
+  color: var(--sepia);
+}
+
+.podium {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 12px;
+}
+
+.card > .link {
+  align-self: center;
+  min-height: 28px;
+}
+
+.details {
+  border-top: 1px dashed var(--rule);
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.details .fine {
+  text-align: left;
+}
+
+.verdicts {
   font-size: 0.76rem;
+  line-height: 1.3;
+}
+
+.verdicts strong {
+  color: var(--red-deep);
+}
+
+.top {
+  border-top: 1px dashed var(--rule);
+  padding-top: 3px;
+  font-size: 0.78rem;
   columns: 2;
   column-gap: 18px;
 }
@@ -276,30 +730,54 @@ h1 {
   break-inside: avoid;
 }
 
+/* A rubber stamp slams onto freshly filed claims. */
+.stamp {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  padding: 1px 9px 0;
+  border: 2.5px solid var(--red);
+  border-radius: 4px;
+  color: var(--red);
+  font-family: var(--display);
+  font-size: 0.82rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transform: rotate(-7deg);
+  opacity: 0.82;
+  pointer-events: none;
+  animation: stamp 0.32s 0.15s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+/* ---------- Buttons ---------- */
+
 /* Buttons stay in reach even when a short screen makes the page scroll. */
 .controls {
   display: flex;
   gap: 8px;
   align-items: stretch;
-  flex: none;
   position: sticky;
   bottom: 0;
   z-index: 2;
-  padding-top: 4px;
-  background: var(--paper-deep);
+  /* Spare height sits above the buttons, so they stay at the thumb. */
+  margin-top: auto;
+  padding-top: 8px;
+  /* If a short screen scrolls, the page slides under the buttons, not through them. */
+  background: linear-gradient(rgba(226, 210, 174, 0), var(--paper-deep) 8px);
 }
 
 .seg {
   display: flex;
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
+  border-radius: 3px;
   overflow: hidden;
+  box-shadow: 2px 2px 0 var(--shadow);
 }
 
 .seg button {
   padding: 0 12px;
-  min-height: 44px;
-  font-size: 0.8rem;
+  min-height: 46px;
+  font-size: 0.82rem;
   background: var(--card);
   cursor: pointer;
 }
@@ -309,36 +787,41 @@ h1 {
   color: var(--card);
 }
 
+.seg.small button {
+  min-height: 32px;
+  font-size: 0.76rem;
+}
+
 .cta {
   flex: 1;
-  min-height: 44px;
+  min-height: 46px;
   padding: 0 16px;
-  background: var(--red);
+  background: linear-gradient(180deg, #b23a26, var(--red) 55%, #932a1b);
   color: #fff8ea;
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
-  box-shadow: 2px 2px 0 var(--ink);
-  font-size: 0.92rem;
-  font-weight: 700;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 220, 0.35),
+    3px 3px 0 var(--ink);
+  font-family: var(--display);
+  font-size: 0.98rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.06s, box-shadow 0.06s;
-}
-
-.controls .cta.ghost:not(:only-child) {
-  flex: 0 0 auto;
+  transition:
+    transform 0.06s,
+    box-shadow 0.06s;
 }
 
 .cta:active:not(:disabled) {
-  transform: translate(2px, 2px);
+  transform: translate(3px, 3px);
   box-shadow: none;
 }
 
 .cta:disabled {
-  background: #b9a98c;
-  color: #4a3c2c;
+  background: #c9b998;
+  color: #5a4a36;
   box-shadow: none;
   cursor: default;
 }
@@ -348,105 +831,19 @@ h1 {
   color: var(--ink);
 }
 
-.cta:focus-visible,
-.seg button:focus-visible,
-.riddle-head:focus-visible {
-  outline: 3px solid var(--red);
-  outline-offset: 2px;
+.controls .cta.ghost:not(:only-child) {
+  flex: 0 0 auto;
 }
 
-.toast {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 64px;
-  background: var(--ink);
-  color: var(--card);
-  padding: 8px 12px;
+.cta.small {
+  flex: none;
+  min-height: 40px;
   font-size: 0.82rem;
-  text-align: center;
-  border-radius: 2px;
 }
 
-/* ---------- Signs and surveys ---------- */
-
-.note span,
-.fine .sign-line {
-  display: block;
-}
-
-.sign-line {
-  font-style: italic;
-  color: var(--ink);
-}
-
-.note.ask {
-  min-height: 2.5em;
-  font-size: 0.8rem;
-  line-height: 1.25;
-  text-align: center;
-  color: var(--ink);
-}
-
-.row.center {
-  justify-content: center;
-}
-
-.note .row.center {
-  display: flex;
-}
-
-.link.under {
-  align-self: center;
-  min-height: 28px;
-  font-size: 0.76rem;
-}
-
-.signpost {
-  pointer-events: none;
-}
-
-.sign-hit:hover {
-  fill: rgba(201, 165, 106, 0.35);
-}
-
-.verdicts {
-  margin-top: 3px;
-  font-size: 0.74rem;
-  line-height: 1.3;
-}
-
-.verdicts strong {
-  color: var(--red-deep);
-}
-
-.crowd {
-  margin: 3px 0;
-  border-top: 1px dashed var(--sepia);
-  padding-top: 3px;
-  font-size: 0.78rem;
-}
-
-.crowd li {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-/* ---------- Sheriff ---------- */
-
-.badge {
-  background: var(--ink);
-  color: var(--card);
-  border-radius: 2px;
-  padding: 7px 10px;
-  font-size: 0.8rem;
-  text-align: left;
-  cursor: pointer;
-}
-
-.badge span {
-  color: var(--gold);
+/* The button wakes up when the last stake goes down. */
+.cta.ready {
+  animation: ready 0.45s ease-out;
 }
 
 .link {
@@ -460,10 +857,66 @@ h1 {
   align-self: flex-start;
 }
 
+.link.under {
+  align-self: center;
+  min-height: 28px;
+  font-size: 0.78rem;
+}
+
+.cta:focus-visible,
+.seg button:focus-visible,
+.riddle-head:focus-visible,
+.verse li button:focus-visible,
+.help button:focus-visible,
+.sheet-x:focus-visible,
+.slot-x:focus-visible,
+.tabs button:focus-visible,
+.chips button:focus-visible,
+.link:focus-visible,
+.badge:focus-visible,
+.row select:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 2px;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  top: 62px;
+  z-index: 20;
+  transform: translateX(-50%);
+  max-width: min(92vw, 420px);
+  background: var(--ink);
+  color: var(--card);
+  padding: 8px 14px;
+  font-size: 0.84rem;
+  text-align: center;
+  border-radius: 3px;
+  box-shadow: 3px 3px 0 var(--shadow);
+  animation: drop 0.2s ease-out;
+}
+
+/* ---------- Sheriff ---------- */
+
+.badge {
+  background: var(--ink);
+  color: var(--card);
+  border-radius: 3px;
+  padding: 7px 10px;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+
+.badge span {
+  color: var(--gold);
+}
+
 .tabs {
   display: flex;
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
+  border-radius: 3px;
   overflow: hidden;
 }
 
@@ -485,8 +938,6 @@ h1 {
 }
 
 .panel {
-  background: var(--card);
-  border: 1.5px solid var(--ink);
   padding: 6px 8px;
   max-height: 34dvh;
   overflow-y: auto;
@@ -501,9 +952,13 @@ h1 {
   gap: 5px;
 }
 
+.card .chips {
+  justify-content: center;
+}
+
 .chips button {
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
+  border-radius: 3px;
   padding: 4px 8px;
   min-height: 32px;
   font-size: 0.76rem;
@@ -524,40 +979,17 @@ h1 {
   font-size: 0.8rem;
 }
 
+.row.center {
+  justify-content: center;
+}
+
 .row select {
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
+  border-radius: 3px;
   background: var(--paper);
   padding: 4px 6px;
   min-height: 32px;
   font: inherit;
-}
-
-.seg.small button {
-  min-height: 32px;
-  font-size: 0.76rem;
-}
-
-.verse.boxed {
-  border-top: 1px dashed var(--sepia);
-  padding: 5px 0 0;
-}
-
-.note.good {
-  color: #2f5d2a;
-}
-
-.note.bad {
-  color: var(--red-deep);
-}
-
-.tabs button:focus-visible,
-.chips button:focus-visible,
-.link:focus-visible,
-.badge:focus-visible,
-.row select:focus-visible {
-  outline: 3px solid var(--red);
-  outline-offset: 2px;
 }
 
 /* ---------- Splash (inline in the feed) ---------- */
@@ -568,11 +1000,24 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 16px;
   padding: 12px;
   background:
-    repeating-linear-gradient(0deg, transparent 0 39px, rgba(107, 79, 51, 0.16) 39px 40px),
-    repeating-linear-gradient(90deg, transparent 0 39px, rgba(107, 79, 51, 0.16) 39px 40px),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0 39px,
+      rgba(107, 79, 51, 0.14) 39px 40px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 39px,
+      rgba(107, 79, 51, 0.14) 39px 40px
+    ),
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgba(255, 248, 225, 0.7),
+      transparent 70%
+    ),
     var(--paper);
   border: 3px double var(--ink);
 }
@@ -582,11 +1027,13 @@ h1 {
   height: min(100%, 260px);
   aspect-ratio: 1;
   cursor: pointer;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .splash-map .map {
-  width: 100%;
-  height: 100%;
   transform: rotate(-2deg);
 }
 
@@ -599,14 +1046,21 @@ h1 {
 }
 
 .splash h1 {
-  font-size: 1.6rem;
-  letter-spacing: 0.16em;
+  font-size: 1.7rem;
+  letter-spacing: 0.06em;
 }
 
 .pitch {
   max-width: 30ch;
   font-size: 0.9rem;
   line-height: 1.3;
+}
+
+.tease {
+  font-family: var(--hand);
+  font-style: italic;
+  font-size: 1.08rem;
+  line-height: 1.2;
 }
 
 .splash .cta {
@@ -618,74 +1072,52 @@ h1 {
 @media (max-width: 420px) {
   .splash {
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     text-align: center;
   }
   .splash-map {
-    height: 46%;
+    height: 44%;
   }
   .splash-text {
     align-items: center;
+    gap: 4px;
   }
   .splash h1 {
-    font-size: 1.3rem;
+    font-size: 1.35rem;
   }
   .pitch {
     font-size: 0.8rem;
   }
+  .tease {
+    font-size: 0.98rem;
+  }
 }
 
-/* ---------- Help buttons, tutorial and map key ---------- */
-
-.bar-side {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.help {
-  display: flex;
-  gap: 4px;
-}
-
-.help button {
-  min-width: 32px;
-  min-height: 32px;
-  padding: 0 8px;
-  border: 1.5px solid var(--ink);
-  border-radius: 2px;
-  background: var(--card);
-  font-size: 0.78rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.help button:focus-visible,
-.sheet-x:focus-visible {
-  outline: 3px solid var(--red);
-  outline-offset: 2px;
-}
+/* ---------- Sheets: help, map key, share preview ---------- */
 
 .sheet-back {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 10px;
-  background: rgba(43, 33, 24, 0.45);
+  background: rgba(43, 33, 24, 0.5);
+  animation: fade 0.15s ease-out;
 }
 
 .sheet {
   width: 100%;
+  max-width: 520px;
   max-height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--card);
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
-  box-shadow: 3px 3px 0 rgba(43, 33, 24, 0.4);
+  border-radius: 3px;
+  box-shadow: 5px 5px 0 rgba(43, 33, 24, 0.45);
+  animation: rise 0.2s ease-out;
 }
 
 .sheet-head {
@@ -697,9 +1129,9 @@ h1 {
 }
 
 .sheet-head h2 {
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-family: var(--display);
+  font-size: 1rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
@@ -725,7 +1157,7 @@ h1 {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--sepia);
-  border-bottom: 1px dashed var(--sepia);
+  border-bottom: 1px dashed var(--rule);
 }
 
 .sheet-foot {
@@ -733,13 +1165,7 @@ h1 {
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-top: 1px dashed var(--sepia);
-}
-
-.cta.small {
-  flex: none;
-  min-height: 40px;
-  font-size: 0.82rem;
+  border-top: 1px dashed var(--rule);
 }
 
 .dots {
@@ -763,7 +1189,7 @@ h1 {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   text-align: center;
 }
 
@@ -778,7 +1204,7 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   line-height: 1.3;
 }
 
@@ -810,73 +1236,23 @@ h1 {
 }
 
 .tut-text {
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   line-height: 1.4;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .stake,
-  .trail {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-}
-
-/* ---------- Result cards: one glance ---------- */
-
-.result.card {
+.share-text {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  flex: none;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  background: var(--paper);
+  border: 1px dashed var(--rule);
+  padding: 8px;
 }
 
-.big {
-  font-size: 1.6rem;
-  font-weight: 700;
-  line-height: 1.1;
-  text-align: center;
-}
-
-.big.lode {
-  color: var(--red);
-}
-
-.line {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 14px;
-  font-size: 0.9rem;
-}
-
-.line strong {
-  font-size: 1.05rem;
-}
-
-.muted {
+.share-text small {
+  font-size: 0.7rem;
   color: var(--sepia);
-}
-
-.result.card .fine {
-  text-align: center;
-}
-
-.result.card .link {
-  align-self: center;
-  min-height: 28px;
-}
-
-.details {
-  border-top: 1px dashed var(--sepia);
-  padding-top: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.details .fine {
-  text-align: left;
 }
 
 /* ---------- Motion ---------- */
@@ -884,30 +1260,56 @@ h1 {
 /* The truth sweeps across the map from the top-left corner. */
 .truth-cell,
 .heat {
-  animation: rise 0.45s ease-out both;
+  animation: rise 0.35s ease-out both;
 }
 
 .lode-star {
   transform-box: fill-box;
   transform-origin: center;
-  animation: star 0.7s 1.3s cubic-bezier(0.3, 1.8, 0.5, 1) both;
+  animation: star 0.5s 0.7s cubic-bezier(0.3, 1.8, 0.5, 1) both;
 }
 
 /* Gold under your own plots, dug up one by one. */
 .dig {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: dig 0.5s cubic-bezier(0.3, 1.6, 0.6, 1) both;
+  animation: dig 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both;
 }
 
 .pop {
-  animation: pop 0.5s 0.9s cubic-bezier(0.3, 1.6, 0.6, 1) both;
+  animation: pop 0.4s 0.5s cubic-bezier(0.3, 1.6, 0.6, 1) both;
+}
+
+@keyframes plant {
+  from {
+    transform: translateY(-18px) rotate(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes walk {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
   }
 }
 
@@ -932,12 +1334,95 @@ h1 {
   }
 }
 
+@keyframes slot {
+  from {
+    background: rgba(209, 146, 15, 0.4);
+  }
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-7deg) scale(2.4);
+  }
+}
+
+@keyframes shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@keyframes ready {
+  40% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .truth-cell,
-  .heat,
-  .lode-star,
-  .dig,
-  .pop {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .trail {
+    stroke-dashoffset: 0;
+  }
+
+  .shine {
+    color: var(--red);
+    background: none;
+  }
+}
+
+/* Short phones: every block gives up a little so the map keeps its size. */
+@media (max-height: 700px) and (max-width: 759px) {
+  .shell {
+    gap: 5px;
+    padding-top: 6px;
+  }
+
+  h1 {
+    font-size: 1.15rem;
+  }
+
+  .verse {
+    font-size: 0.92rem;
+    line-height: 1.12;
+    padding-bottom: 4px;
+  }
+
+  .riddle-head {
+    padding-top: 2px;
+  }
+
+  .badge {
+    padding: 4px 10px;
+    font-size: 0.76rem;
+  }
+
+  .shell > .map-wrap {
+    min-height: min(230px, 62vw);
+  }
+
+  .coach {
+    min-height: 0;
+    font-size: 0.76rem;
+  }
+
+  .seg button,
+  .cta {
+    min-height: 44px;
   }
 }

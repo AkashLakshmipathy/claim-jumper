@@ -14,16 +14,29 @@ import {
   buildFromDesign,
   DEFAULT_SHERIFF,
   generateMap,
+  SURVEY_DEPTH,
   parseDesign,
   randomDesign,
   toPublicMap,
   type Design,
 } from '../../shared/map';
-import { haulFor, headline, localsCounts, sheriffTake, validPicks } from '../../shared/scoring';
-import { shareText } from '../../shared/share';
+import {
+  haulFor,
+  headline,
+  localsCounts,
+  sheriffCatch,
+  sheriffTake,
+  validPicks,
+} from '../../shared/scoring';
+import { filedShareText, shareText } from '../../shared/share';
 import { signIsTrue, validPhrase } from '../../shared/signs';
 import { flairText } from '../../shared/titles';
-import { CLAIMS_PER_DAY, PLOTS, plotLabel, type SecretMap } from '../../shared/types';
+import {
+  CLAIMS_PER_DAY,
+  PLOTS,
+  plotLabel,
+  type SecretMap,
+} from '../../shared/types';
 import type { Store } from './store';
 
 export type User = { id: string; name: string };
@@ -40,8 +53,10 @@ export const LAUNCH_MS = Date.UTC(2026, 11, 1);
  */
 export const SHERIFF_DELAY = 2;
 
-export const dayOf = (now: number): number => Math.floor((now - LAUNCH_MS) / DAY_MS) + 1;
-export const msLeftIn = (now: number): number => DAY_MS - ((((now - LAUNCH_MS) % DAY_MS) + DAY_MS) % DAY_MS);
+export const dayOf = (now: number): number =>
+  Math.floor((now - LAUNCH_MS) / DAY_MS) + 1;
+export const msLeftIn = (now: number): number =>
+  DAY_MS - ((((now - LAUNCH_MS) % DAY_MS) + DAY_MS) % DAY_MS);
 
 const picksKey = (day: number): string => `day:${day}:picks`;
 const resultKey = (day: number): string => `day:${day}:result`;
@@ -53,12 +68,17 @@ const surveyKey = (day: number): string => `day:${day}:survey`;
 const closedKey = (day: number): string => `day:${day}:closed`;
 const userKey = (id: string): string => `user:${id}`;
 const sharedKey = (day: number): string => `day:${day}:shared`;
+const sharedFiledKey = (day: number): string => `day:${day}:sharedFiled`;
 
 /** Most signs sent to a client for one map. */
 const MAX_SIGNS = 60;
 
 type Entry = { id: string; name: string; picks: number[]; haul: number };
-type DayResult = { counts: number[]; entries: Entry[]; signs?: (SignVerdict & { id: string })[] };
+type DayResult = {
+  counts: number[];
+  entries: Entry[];
+  signs?: (SignVerdict & { id: string })[];
+};
 type StoredPick = { n: string; p: number[] };
 type StoredSign = { n: string; c: number; p: number };
 
@@ -68,8 +88,10 @@ const parseSign = (raw: string): StoredSign | null => {
     if (typeof value !== 'object' || value === null) return null;
     if (!('n' in value) || !('c' in value) || !('p' in value)) return null;
     const { n, c, p } = value;
-    if (typeof n !== 'string' || typeof c !== 'number' || typeof p !== 'number') return null;
-    if (!Number.isInteger(c) || c < 0 || c >= PLOTS || !validPhrase(p)) return null;
+    if (typeof n !== 'string' || typeof c !== 'number' || typeof p !== 'number')
+      return null;
+    if (!Number.isInteger(c) || c < 0 || c >= PLOTS || !validPhrase(p))
+      return null;
     return { n, c, p };
   } catch {
     return null;
@@ -85,7 +107,8 @@ const parsePick = (raw: string): StoredPick | null => {
     if (typeof n !== 'string' || !Array.isArray(p)) return null;
     const picks = p.filter((x): x is number => typeof x === 'number');
     // Three claims, or two for a player who spent one on a survey.
-    const sized = picks.length === CLAIMS_PER_DAY || picks.length === CLAIMS_PER_DAY - 1;
+    const sized =
+      picks.length === CLAIMS_PER_DAY || picks.length === CLAIMS_PER_DAY - 1;
     return sized && validPicks(picks, picks.length) ? { n, p: picks } : null;
   } catch {
     return null;
@@ -106,7 +129,11 @@ export const getMap = async (store: Store, day: number): Promise<SecretMap> => {
 };
 
 /** Tally a day: who dug where, and what each player took home. */
-const tally = async (store: Store, day: number, map: SecretMap): Promise<DayResult> => {
+const tally = async (
+  store: Store,
+  day: number,
+  map: SecretMap
+): Promise<DayResult> => {
   const raw = await store.hGetAll(picksKey(day));
   const counts = localsCounts(map);
   const players: { id: string; pick: StoredPick }[] = [];
@@ -126,7 +153,9 @@ const tally = async (store: Store, day: number, map: SecretMap): Promise<DayResu
     .sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
 
   const signs: (SignVerdict & { id: string })[] = [];
-  for (const [id, value] of Object.entries(await store.hGetAll(signsKey(day)))) {
+  for (const [id, value] of Object.entries(
+    await store.hGetAll(signsKey(day))
+  )) {
     const sign = parseSign(value);
     if (!sign) continue;
     signs.push({
@@ -135,14 +164,19 @@ const tally = async (store: Store, day: number, map: SecretMap): Promise<DayResu
       phrase: sign.p,
       name: sign.n,
       truthful: signIsTrue(sign.p, map, sign.c),
-      dug: players.filter((pl) => pl.id !== id && pl.pick.p.includes(sign.c)).length,
+      dug: players.filter((pl) => pl.id !== id && pl.pick.p.includes(sign.c))
+        .length,
     });
   }
   return { counts, entries, signs };
 };
 
 /** Result of a closed day. Computed once, then cached. */
-const closedResult = async (store: Store, day: number, map: SecretMap): Promise<DayResult> => {
+const closedResult = async (
+  store: Store,
+  day: number,
+  map: SecretMap
+): Promise<DayResult> => {
   const cached = await store.get(resultKey(day));
   if (cached) {
     const parsed: DayResult = JSON.parse(cached);
@@ -163,13 +197,19 @@ const closedResult = async (store: Store, day: number, map: SecretMap): Promise<
     // their bounty joins their lifetime gold and their streak carries on.
     const sheriffId = await store.get(sheriffIdKey(day));
     if (sheriffId) {
-      const take = sheriffTake(map, result.entries.map((e) => e.picks));
+      const take = sheriffTake(
+        map,
+        result.entries.map((e) => e.picks)
+      );
       if (take > 0) await store.hIncrBy(userKey(sheriffId), 'gold', take);
       const record = await store.hGetAll(userKey(sheriffId));
       const last = record['last'] === undefined ? null : Number(record['last']);
       if (last === null || last < day) {
         const streak = last === day - 1 ? Number(record['streak'] ?? 0) + 1 : 1;
-        await store.hSet(userKey(sheriffId), { streak: String(streak), last: String(day) });
+        await store.hSet(userKey(sheriffId), {
+          streak: String(streak),
+          last: String(day),
+        });
       }
     }
   }
@@ -179,8 +219,15 @@ const closedResult = async (store: Store, day: number, map: SecretMap): Promise<
 const statsOf = async (
   store: Store,
   user: User | null
-): Promise<{ streak: number; last: number | null; practiced: boolean; gold: number; days: number }> => {
-  if (!user) return { streak: 0, last: null, practiced: false, gold: 0, days: 0 };
+): Promise<{
+  streak: number;
+  last: number | null;
+  practiced: boolean;
+  gold: number;
+  days: number;
+}> => {
+  if (!user)
+    return { streak: 0, last: null, practiced: false, gold: 0, days: 0 };
   const record = await store.hGetAll(userKey(user.id));
   const last = record['last'] === undefined ? null : Number(record['last']);
   return {
@@ -210,9 +257,15 @@ const dutyOf = async (
 };
 
 /** Signs on an open map, each with its author's record of honesty. */
-const signsOn = async (store: Store, user: User | null, day: number): Promise<SignView[]> => {
+const signsOn = async (
+  store: Store,
+  user: User | null,
+  day: number
+): Promise<SignView[]> => {
   const out: SignView[] = [];
-  for (const [id, value] of Object.entries(await store.hGetAll(signsKey(day)))) {
+  for (const [id, value] of Object.entries(
+    await store.hGetAll(signsKey(day))
+  )) {
     const sign = parseSign(value);
     if (!sign) continue;
     if (out.length >= MAX_SIGNS && id !== user?.id) continue;
@@ -229,17 +282,29 @@ const signsOn = async (store: Store, user: User | null, day: number): Promise<Si
   return out;
 };
 
+/**
+ * What a surveyor reports. Their rope only reaches so deep: a rich plot reads
+ * as "${SURVEY_DEPTH} or more", so a survey cannot tell the lode from a good vein.
+ */
+const surveyReading = (
+  cell: number,
+  gold: number
+): { cell: number; gold: number; atLeast: boolean } =>
+  gold >= SURVEY_DEPTH
+    ? { cell, gold: SURVEY_DEPTH, atLeast: true }
+    : { cell, gold, atLeast: false };
+
 const surveyOf = async (
   store: Store,
   user: User | null,
   day: number,
   map: SecretMap
-): Promise<{ cell: number; gold: number } | null> => {
+): Promise<{ cell: number; gold: number; atLeast: boolean } | null> => {
   if (!user) return null;
   const raw = await store.hGet(surveyKey(day), user.id);
   if (raw === undefined) return null;
   const cell = Number(raw);
-  return { cell, gold: map.gold[cell] ?? 0 };
+  return surveyReading(cell, map.gold[cell] ?? 0);
 };
 
 export const getState = async (
@@ -251,13 +316,19 @@ export const getState = async (
   const today = dayOf(now);
   const day = postDay ?? today;
   const map = await getMap(store, day);
-  await closedResult(store, today - 1, await getMap(store, today - 1));
+  const yesterday = await closedResult(
+    store,
+    today - 1,
+    await getMap(store, today - 1)
+  );
+  const yesterdayMap = await getMap(store, today - 1);
   const stats = await statsOf(store, user);
   const mine = user ? await store.hGet(picksKey(day), user.id) : undefined;
   const myPicks = mine ? (parsePick(mine)?.p ?? null) : null;
   const isNew = stats.last === null && !stats.practiced;
   const all = await store.hGetAll(picksKey(day));
-  const iAmSheriff = user !== null && (await store.get(sheriffIdKey(day))) === user.id;
+  const iAmSheriff =
+    user !== null && (await store.get(sheriffIdKey(day))) === user.id;
   const mySurvey = day === today ? await surveyOf(store, user, day, map) : null;
 
   let crowd: number[] | null = null;
@@ -268,7 +339,8 @@ export const getState = async (
     myGold = myPicks.map((cell) => map.gold[cell] ?? 0);
     const counts = localsCounts(map);
     for (const value of Object.values(all)) {
-      for (const cell of parsePick(value)?.p ?? []) counts[cell] = (counts[cell] ?? 0) + 1;
+      for (const cell of parsePick(value)?.p ?? [])
+        counts[cell] = (counts[cell] ?? 0) + 1;
     }
     crowd = myPicks.map((cell) => counts[cell] ?? 0);
   }
@@ -277,7 +349,13 @@ export const getState = async (
   const alive = stats.last !== null && stats.last >= today - 1;
   return {
     type: 'state',
-    me: { username: user?.name ?? null, streak: alive ? stats.streak : 0, isNew, lifetime: stats.gold, days: stats.days },
+    me: {
+      username: user?.name ?? null,
+      streak: alive ? stats.streak : 0,
+      isNew,
+      lifetime: stats.gold,
+      days: stats.days,
+    },
     today,
     postDay: day,
     open: day === today,
@@ -287,8 +365,14 @@ export const getState = async (
     crowd,
     myGold,
     myLode: myPicks !== null && day === today && myPicks.includes(map.lode),
+    sharedToday: user
+      ? (await store.hGet(sharedFiledKey(today), user.id)) !== undefined
+      : false,
+    yesterdayFinders: yesterday.counts[yesterdayMap.lode] ?? null,
     practiceMap:
-      isNew && day === today && !iAmSheriff ? toPublicMap(await getMap(store, today - 1)) : null,
+      isNew && day === today && !iAmSheriff
+        ? toPublicMap(await getMap(store, today - 1))
+        : null,
     players: Object.keys(all).length,
     duty: await dutyOf(store, user, today),
     iAmSheriff,
@@ -307,25 +391,38 @@ export const fileClaim = async (
 ): Promise<ClaimResponse> => {
   if (!user) throw new GameError('Log in to Reddit to stake a claim.');
   const today = dayOf(now);
-  if ((postDay ?? today) !== today) throw new GameError('This map is closed. Find today’s post.');
+  if ((postDay ?? today) !== today)
+    throw new GameError('This map is closed. Find today’s post.');
   if ((await store.get(sheriffIdKey(today))) === user.id) {
-    throw new GameError('You are the Sheriff today. You hid this gold, so you cannot dig it.');
+    throw new GameError(
+      'You are the Sheriff today. You hid this gold, so you cannot dig it.'
+    );
   }
   const surveyed = (await store.hGet(surveyKey(today), user.id)) !== undefined;
   const need = surveyed ? CLAIMS_PER_DAY - 1 : CLAIMS_PER_DAY;
   if (!validPicks(picks, need)) {
     throw new GameError(
-      surveyed ? 'Your survey cost one claim. Stake exactly two different plots.' : 'Stake exactly three different plots.'
+      surveyed
+        ? 'Your survey cost one claim. Stake exactly two different plots.'
+        : 'Stake exactly three different plots.'
     );
   }
 
-  const stored: StoredPick = { n: user.name, p: [...picks].sort((a, b) => a - b) };
-  const added = await store.hSetNX(picksKey(today), user.id, JSON.stringify(stored));
-  if (added === 0) throw new GameError('Your claims for today are already filed.');
+  const stored: StoredPick = { n: user.name, p: [...picks] };
+  const added = await store.hSetNX(
+    picksKey(today),
+    user.id,
+    JSON.stringify(stored)
+  );
+  if (added === 0)
+    throw new GameError('Your claims for today are already filed.');
 
   const stats = await statsOf(store, user);
   const streak = stats.last === today - 1 ? stats.streak + 1 : 1;
-  await store.hSet(userKey(user.id), { streak: String(streak), last: String(today) });
+  await store.hSet(userKey(user.id), {
+    streak: String(streak),
+    last: String(today),
+  });
   await store.hIncrBy(userKey(user.id), 'days', 1);
   return { type: 'claim', picks: stored.p, streak };
 };
@@ -337,10 +434,16 @@ const toReveal = (
   practice: boolean,
   counts: number[]
 ): Reveal => {
-  const top: LeaderRow[] = result.entries.slice(0, 5).map((e) => ({ name: e.name, haul: e.haul }));
+  const top: LeaderRow[] = result.entries
+    .slice(0, 5)
+    .map((e) => ({ name: e.name, haul: e.haul }));
   const winner = result.entries[0];
+  const finders =
+    result.entries.filter((e) => e.picks.includes(map.lode)).length +
+    (practice && mine?.picks.includes(map.lode) ? 1 : 0);
   return {
     type: 'reveal',
+    finders,
     day: map.day,
     practice,
     map,
@@ -359,9 +462,21 @@ const toReveal = (
             map,
             result.entries.map((e) => e.picks)
           ),
-    nextSheriff: winner && !practice ? { name: winner.name, day: map.day + SHERIFF_DELAY } : null,
-    signs: (result.signs ?? []).map(({ cell, phrase, name, truthful, dug }) => ({ cell, phrase, name, truthful, dug })),
+    nextSheriff:
+      winner && !practice
+        ? { name: winner.name, day: map.day + SHERIFF_DELAY }
+        : null,
+    signs: (result.signs ?? []).map(
+      ({ cell, phrase, name, truthful, dug }) => ({
+        cell,
+        phrase,
+        name,
+        truthful,
+        dug,
+      })
+    ),
     shared: false,
+    mySheriff: null,
   };
 };
 
@@ -372,12 +487,17 @@ export const getReveal = async (
   day: number,
   now: number
 ): Promise<Reveal> => {
-  if (day >= dayOf(now)) throw new GameError('That day is still open. Results come at midnight UTC.');
+  if (day >= dayOf(now))
+    throw new GameError(
+      'That day is still open. Results come at midnight UTC.'
+    );
   const map = await getMap(store, day);
   const result = await closedResult(store, day, map);
   const index = user ? result.entries.findIndex((e) => e.id === user.id) : -1;
   const entry = index >= 0 ? result.entries[index] : undefined;
-  const mine = entry ? { picks: entry.picks, haul: entry.haul, rank: index + 1 } : null;
+  const mine = entry
+    ? { picks: entry.picks, haul: entry.haul, rank: index + 1 }
+    : null;
   if (!mine && user) {
     // A new player's practice dig was scored on this map: show it again.
     const practice = await store.hGet(userKey(user.id), `practice:${day}`);
@@ -389,8 +509,23 @@ export const getReveal = async (
       return toReveal(map, result, { picks, haul, rank: null }, true, counts);
     }
   }
-  const shared = user ? (await store.hGet(sharedKey(day), user.id)) !== undefined : false;
-  return { ...toReveal(map, result, mine, false, result.counts), shared };
+  const shared = user
+    ? (await store.hGet(sharedKey(day), user.id)) !== undefined
+    : false;
+  // The Sheriff of the day gets their own result: what their traps caught.
+  let mySheriff: Reveal['mySheriff'] = null;
+  if (user && (await store.get(sheriffIdKey(day))) === user.id) {
+    const picks = result.entries.map((e) => e.picks);
+    mySheriff = {
+      bounty: sheriffTake(map, picks),
+      ...sheriffCatch(map, picks),
+    };
+  }
+  return {
+    ...toReveal(map, result, mine, false, result.counts),
+    shared,
+    mySheriff,
+  };
 };
 
 /**
@@ -407,13 +542,48 @@ export const shareResult = async (
   if (!user) throw new GameError('Log in to Reddit to share.');
   const reveal = await getReveal(store, user, day, now);
   const text = shareText(reveal);
-  if (!text) throw new GameError('You did not dig that day, so there is nothing to share.');
-  if ((await store.hSetNX(sharedKey(day), user.id, '1')) === 0) throw new GameError('You already shared this day.');
+  if (!text)
+    throw new GameError(
+      'You did not dig that day, so there is nothing to share.'
+    );
+  if ((await store.hSetNX(sharedKey(day), user.id, '1')) === 0)
+    throw new GameError('You already shared this day.');
   try {
     await comment(text, day);
   } catch (error) {
     // Free the slot so the player can try again.
     await store.hDel(sharedKey(day), [user.id]);
+    throw error;
+  }
+};
+
+/**
+ * Post a spoiler-free line about today's filed claims, once. It names no
+ * plots, only what the player struck, so it can sit in today's thread.
+ */
+export const shareFiled = async (
+  store: Store,
+  user: User | null,
+  now: number,
+  comment: (text: string, day: number) => Promise<void>
+): Promise<void> => {
+  if (!user) throw new GameError('Log in to Reddit to share.');
+  const today = dayOf(now);
+  const raw = await store.hGet(picksKey(today), user.id);
+  const picks = raw ? (parsePick(raw)?.p ?? null) : null;
+  if (!picks) throw new GameError('File your claims first.');
+  if ((await store.hSetNX(sharedFiledKey(today), user.id, '1')) === 0)
+    throw new GameError('You already shared today.');
+  const map = await getMap(store, today);
+  const text = filedShareText(
+    today,
+    picks.map((c) => map.gold[c] ?? 0),
+    picks.includes(map.lode)
+  );
+  try {
+    await comment(text, today);
+  } catch (error) {
+    await store.hDel(sharedFiledKey(today), [user.id]);
     throw error;
   }
 };
@@ -426,7 +596,11 @@ export const shareResult = async (
 export const closeDay = async (
   store: Store,
   day: number
-): Promise<{ first: boolean; flairs: { username: string; text: string }[]; summary: string }> => {
+): Promise<{
+  first: boolean;
+  flairs: { username: string; text: string }[];
+  summary: string;
+}> => {
   const map = await getMap(store, day);
   const result = await closedResult(store, day, map);
   const first = (await store.hSetNX(closedKey(day), 'announced', '1')) === 1;
@@ -449,8 +623,15 @@ export const closeDay = async (
       ? `${result.entries.length} prospector${result.entries.length === 1 ? '' : 's'} dug. Richest: ${top}.`
       : 'No prospectors dug this map.',
   ];
-  if (winner) lines.push('', `u/${winner.name} struck richest and wins the badge: they may draw the map for Day ${day + SHERIFF_DELAY}.`);
-  lines.push('', 'Open the post to see every plot, then share your own result below.');
+  if (winner)
+    lines.push(
+      '',
+      `u/${winner.name} struck richest and wins the badge: they may draw the map for Day ${day + SHERIFF_DELAY}.`
+    );
+  lines.push(
+    '',
+    'Open the post to see every plot, then share your own result below.'
+  );
   return { first, flairs, summary: lines.join('\n') };
 };
 
@@ -464,7 +645,8 @@ export const practiceDig = async (
   picks: number[],
   now: number
 ): Promise<Reveal> => {
-  if (!validPicks(picks)) throw new GameError('Stake exactly three different plots.');
+  if (!validPicks(picks))
+    throw new GameError('Stake exactly three different plots.');
   const day = dayOf(now) - 1;
   const map = await getMap(store, day);
   const result = await closedResult(store, day, map);
@@ -472,10 +654,19 @@ export const practiceDig = async (
   for (const cell of picks) counts[cell] = (counts[cell] ?? 0) + 1;
   const haul = haulFor(map.gold, counts, picks);
   if (user) {
-    const stored: StoredPick = { n: user.name, p: [...picks].sort((a, b) => a - b) };
-    await store.hSet(userKey(user.id), { practiced: '1', [`practice:${day}`]: JSON.stringify(stored) });
+    const stored: StoredPick = { n: user.name, p: [...picks] };
+    await store.hSet(userKey(user.id), {
+      practiced: '1',
+      [`practice:${day}`]: JSON.stringify(stored),
+    });
   }
-  return toReveal(map, result, { picks: [...picks], haul, rank: null }, true, counts);
+  return toReveal(
+    map,
+    result,
+    { picks: [...picks], haul, rank: null },
+    true,
+    counts
+  );
 };
 
 // ---------------------------------------------------------------------------
@@ -495,18 +686,23 @@ export const surveyPlot = async (
 ): Promise<SurveyResponse> => {
   if (!user) throw new GameError('Log in to Reddit to send a surveyor.');
   const today = dayOf(now);
-  if ((postDay ?? today) !== today) throw new GameError('This map is closed. Find today\u2019s post.');
-  if (!Number.isInteger(cell) || cell < 0 || cell >= PLOTS) throw new GameError('That plot is not on the map.');
+  if ((postDay ?? today) !== today)
+    throw new GameError('This map is closed. Find today\u2019s post.');
+  if (!Number.isInteger(cell) || cell < 0 || cell >= PLOTS)
+    throw new GameError('That plot is not on the map.');
   if ((await store.get(sheriffIdKey(today))) === user.id) {
-    throw new GameError('The Sheriff already knows what lies under every plot.');
+    throw new GameError(
+      'The Sheriff already knows what lies under every plot.'
+    );
   }
   if ((await store.hGet(picksKey(today), user.id)) !== undefined) {
     throw new GameError('Your claims are filed. It is too late to survey.');
   }
   const added = await store.hSetNX(surveyKey(today), user.id, String(cell));
-  if (added === 0) throw new GameError('You have already sent your surveyor today.');
+  if (added === 0)
+    throw new GameError('You have already sent your surveyor today.');
   const map = await getMap(store, today);
-  return { type: 'survey', cell, gold: map.gold[cell] ?? 0 };
+  return { type: 'survey', ...surveyReading(cell, map.gold[cell] ?? 0) };
 };
 
 /**
@@ -524,15 +720,23 @@ export const plantSign = async (
 ): Promise<SignResponse> => {
   if (!user) throw new GameError('Log in to Reddit to plant a sign.');
   const today = dayOf(now);
-  if ((postDay ?? today) !== today) throw new GameError('This map is closed. Find today\u2019s post.');
-  if (!Number.isInteger(cell) || cell < 0 || cell >= PLOTS) throw new GameError('That plot is not on the map.');
-  if (!validPhrase(phrase)) throw new GameError('Signs can only say what is on the list.');
+  if ((postDay ?? today) !== today)
+    throw new GameError('This map is closed. Find today\u2019s post.');
+  if (!Number.isInteger(cell) || cell < 0 || cell >= PLOTS)
+    throw new GameError('That plot is not on the map.');
+  if (!validPhrase(phrase))
+    throw new GameError('Signs can only say what is on the list.');
   if ((await store.hGet(picksKey(today), user.id)) === undefined) {
     throw new GameError('File your claims first. Then you may plant a sign.');
   }
   const stored: StoredSign = { n: user.name, c: cell, p: phrase };
-  const added = await store.hSetNX(signsKey(today), user.id, JSON.stringify(stored));
-  if (added === 0) throw new GameError('You have already planted your sign today.');
+  const added = await store.hSetNX(
+    signsKey(today),
+    user.id,
+    JSON.stringify(stored)
+  );
+  if (added === 0)
+    throw new GameError('You have already planted your sign today.');
   const record = await store.hGetAll(userKey(user.id));
   return {
     type: 'sign',
@@ -551,19 +755,33 @@ export const plantSign = async (
 // The Sheriff's desk
 // ---------------------------------------------------------------------------
 
-const requireDuty = async (store: Store, user: User | null, now: number): Promise<{ user: User; day: number }> => {
+const requireDuty = async (
+  store: Store,
+  user: User | null,
+  now: number
+): Promise<{ user: User; day: number }> => {
   if (!user) throw new GameError('Log in to Reddit first.');
   const duty = await dutyOf(store, user, dayOf(now));
-  if (!duty) throw new GameError('Only yesterday’s top prospector wears the badge.');
+  if (!duty)
+    throw new GameError('Only yesterday’s top prospector wears the badge.');
   return { user, day: duty.day };
 };
 
 /** The design the Sheriff is working on: their saved one, or a fresh roll. */
-export const getDesk = async (store: Store, user: User | null, now: number): Promise<DeskResponse> => {
+export const getDesk = async (
+  store: Store,
+  user: User | null,
+  now: number
+): Promise<DeskResponse> => {
   const { day } = await requireDuty(store, user, now);
   const saved = await store.get(designKey(day));
   const design: Design | null = saved ? parseDesign(JSON.parse(saved)) : null;
-  return { type: 'desk', day, design: design ?? randomDesign(day), submitted: design !== null };
+  return {
+    type: 'desk',
+    day,
+    design: design ?? randomDesign(day),
+    submitted: design !== null,
+  };
 };
 
 /**
