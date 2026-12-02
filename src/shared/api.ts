@@ -20,6 +20,12 @@ export type StateResponse = {
   msLeft: number;
   map: PublicMap;
   myPicks: number[] | null;
+  /**
+   * Diggers so far (locals and players, this player included) on each of
+   * `myPicks`, in the same order. Only sent once claims are filed, so it can
+   * never guide a pick.
+   */
+  crowd: number[] | null;
   /** Yesterday's map, offered to new players as an instant practice dig. */
   practiceMap: PublicMap | null;
   /** Real players who have filed claims on `postDay` so far. */

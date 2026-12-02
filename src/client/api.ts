@@ -27,11 +27,19 @@ const request = async <T>(path: string, body?: unknown): Promise<T> => {
   return data as T;
 };
 
-export const fetchState = (): Promise<StateResponse> => request('/api/state');
+/** Once set, every day-bound call plays today's map, even from an old post. */
+let live = false;
+export const goLive = (): void => {
+  live = true;
+};
+const today = (path: string): string => (live ? `${path}?live=1` : path);
+
+export const fetchState = (): Promise<StateResponse> => request(today('/api/state'));
 export const fetchReveal = (day: number): Promise<Reveal> => request(`/api/reveal?day=${day}`);
-export const postClaim = (picks: number[]): Promise<ClaimResponse> => request('/api/claim', { picks });
+export const postClaim = (picks: number[]): Promise<ClaimResponse> => request(today('/api/claim'), { picks });
 export const postPractice = (picks: number[]): Promise<Reveal> => request('/api/practice', { picks });
 export const fetchDesk = (): Promise<DeskResponse> => request('/api/sheriff');
 export const postDesign = (design: Design): Promise<PostedResponse> => request('/api/sheriff', { design });
-export const postSurvey = (cell: number): Promise<SurveyResponse> => request('/api/survey', { cell });
-export const postSign = (cell: number, phrase: number): Promise<SignResponse> => request('/api/sign', { cell, phrase });
+export const postSurvey = (cell: number): Promise<SurveyResponse> => request(today('/api/survey'), { cell });
+export const postSign = (cell: number, phrase: number): Promise<SignResponse> =>
+  request(today('/api/sign'), { cell, phrase });

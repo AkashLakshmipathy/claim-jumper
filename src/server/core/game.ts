@@ -238,6 +238,15 @@ export const getState = async (
   const iAmSheriff = user !== null && (await store.get(sheriffIdKey(day))) === user.id;
   const mySurvey = day === today ? await surveyOf(store, user, day, map) : null;
 
+  let crowd: number[] | null = null;
+  if (myPicks && day === today) {
+    const counts = localsCounts(map);
+    for (const value of Object.values(all)) {
+      for (const cell of parsePick(value)?.p ?? []) counts[cell] = (counts[cell] ?? 0) + 1;
+    }
+    crowd = myPicks.map((cell) => counts[cell] ?? 0);
+  }
+
   // A streak is only alive if the player dug today or yesterday.
   const alive = stats.last !== null && stats.last >= today - 1;
   return {
@@ -249,6 +258,7 @@ export const getState = async (
     msLeft: msLeftIn(now),
     map: toPublicMap(map),
     myPicks,
+    crowd,
     practiceMap:
       isNew && day === today && !iAmSheriff ? toPublicMap(await getMap(store, today - 1)) : null,
     players: Object.keys(all).length,

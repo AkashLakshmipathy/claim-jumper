@@ -45,6 +45,12 @@ const readNumber = (body: unknown, field: string): number => {
 };
 
 /**
+ * `?live=1` plays today's map from any post, so an old post is never a dead end.
+ * Null means "today" to the game core.
+ */
+const dayFor = (live: string | undefined, postDay: number | null): number | null => (live === '1' ? null : postDay);
+
+/**
  * The game's HTTP API. It knows nothing about Devvit: the caller supplies
  * storage, the current user, and the clock for each request.
  */
@@ -61,13 +67,13 @@ export const buildApi = (deps: () => Promise<RequestDeps>): Hono => {
 
   api.get('/state', async (c) => {
     const { store, user, postDay, now } = await deps();
-    return c.json<StateResponse>(await getState(store, user, postDay, now));
+    return c.json<StateResponse>(await getState(store, user, dayFor(c.req.query('live'), postDay), now));
   });
 
   api.post('/claim', async (c) => {
     const { store, user, postDay, now } = await deps();
     const picks = readPicks(await c.req.json());
-    return c.json<ClaimResponse>(await fileClaim(store, user, postDay, picks, now));
+    return c.json<ClaimResponse>(await fileClaim(store, user, dayFor(c.req.query('live'), postDay), picks, now));
   });
 
   api.post('/practice', async (c) => {
@@ -86,14 +92,14 @@ export const buildApi = (deps: () => Promise<RequestDeps>): Hono => {
   api.post('/survey', async (c) => {
     const { store, user, postDay, now } = await deps();
     const cell = readNumber(await c.req.json(), 'cell');
-    return c.json<SurveyResponse>(await surveyPlot(store, user, postDay, cell, now));
+    return c.json<SurveyResponse>(await surveyPlot(store, user, dayFor(c.req.query('live'), postDay), cell, now));
   });
 
   api.post('/sign', async (c) => {
     const { store, user, postDay, now } = await deps();
     const body: unknown = await c.req.json();
     return c.json<SignResponse>(
-      await plantSign(store, user, postDay, readNumber(body, 'cell'), readNumber(body, 'phrase'), now)
+      await plantSign(store, user, dayFor(c.req.query('live'), postDay), readNumber(body, 'cell'), readNumber(body, 'phrase'), now)
     );
   });
 

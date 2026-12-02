@@ -42,6 +42,16 @@ describe('claims', () => {
     expect(state.me.isNew).toBe(false);
   });
 
+  it('shows the crowd on your plots only after you file', async () => {
+    const store = memoryStore();
+    expect((await getState(store, ann, 3, at(3))).crowd).toBeNull();
+    await fileClaim(store, bob, 3, [2, 5, 7], at(3));
+    await fileClaim(store, ann, 3, [2, 4, 9], at(3));
+    const locals = localsCounts(generateMap(3));
+    const state = await getState(store, ann, 3, at(3));
+    expect(state.crowd).toEqual([(locals[2] ?? 0) + 2, (locals[4] ?? 0) + 1, (locals[9] ?? 0) + 1]);
+  });
+
   it('refuses bad picks, logged-out users, and closed days', async () => {
     const store = memoryStore();
     await expect(fileClaim(store, ann, 3, [1, 1, 2], at(3))).rejects.toThrow(GameError);

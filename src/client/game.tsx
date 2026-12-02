@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import type { DeskResponse, Reveal, SignView, StateResponse } from '../shared/api';
 import { PHRASES } from '../shared/signs';
 import { CLAIMS_PER_DAY, plotLabel, type PublicMap, type PublicPlot } from '../shared/types';
-import { fetchDesk, fetchReveal, fetchState, postClaim, postPractice, postSign, postSurvey } from './api';
+import { fetchDesk, fetchReveal, fetchState, goLive, postClaim, postPractice, postSign, postSurvey } from './api';
 import { MapView, type Layer, type Plan } from './MapView';
 import { MapKey, Tutorial } from './Guide';
 import { SheriffEditor } from './SheriffEditor';
@@ -242,7 +242,27 @@ const Filed = ({ state, busy, onPlant, onYesterday }: FiledProps) => {
         <MapView map={state.map} layer="ground" picks={state.myPicks ?? []} signs={state.signs} onTap={setCell} />
       </div>
       <section className="result">
-        <p className="haul">Claims filed. The dig ends in {countdown(state.msLeft)}.</p>
+        <p className="haul">Claims filed. The gold is revealed in {countdown(state.msLeft)}.</p>
+        {state.myPicks && state.crowd && (
+          <ul className="crowd" aria-label="Diggers on your plots so far">
+            {state.myPicks.map((pick, i) => {
+              const n = state.crowd?.[i] ?? 1;
+              return (
+                <li key={pick}>
+                  <strong>{plotLabel(pick)}</strong>
+                  <span>
+                    {n === 1 ? 'Only you so far' : `${n} digging so far`}
+                    {n >= 5 ? ' · crowded' : n <= 2 ? ' · quiet' : ''}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="fine">
+          Each plot&rsquo;s gold is split by everyone who digs it. More diggers may arrive before midnight UTC.
+          {state.me.streak > 0 ? ` Streak: ${state.me.streak} day${state.me.streak === 1 ? '' : 's'}.` : ''}
+        </p>
         {mine ? (
           <p className="fine">
             Your sign on {plotLabel(mine.cell)} reads &ldquo;{phraseText(mine.phrase)}&rdquo;. Come back tomorrow to see who believed it.
@@ -358,7 +378,7 @@ type Screen =
   | { at: 'filed' }
   | { at: 'badge' }
   | { at: 'desk'; desk: DeskResponse; back: Screen }
-  | { at: 'reveal'; reveal: Reveal; next: 'stake' | 'filed' | 'none' };
+  | { at: 'reveal'; reveal: Reveal; next: 'stake' | 'filed' | 'live' };
 
 export const App = () => {
   const [state, setState] = useState<StateResponse | null>(null);
@@ -374,7 +394,8 @@ export const App = () => {
       const s = await fetchState();
       setState(s);
       if (!s.open) {
-        setScreen({ at: 'reveal', reveal: await fetchReveal(s.postDay), next: 'none' });
+        // An old post shows how its day ended, then leads straight into today's dig.
+        setScreen({ at: 'reveal', reveal: await fetchReveal(s.postDay), next: 'live' });
       } else if (s.iAmSheriff) {
         setScreen({ at: 'badge' });
       } else if (s.myPicks) {
@@ -527,8 +548,9 @@ export const App = () => {
             }
             onFile={(picks) =>
               run(async () => {
-                const res = await postClaim(picks);
-                setState({ ...state, myPicks: res.picks, me: { ...me, streak: res.streak, isNew: false }, practiceMap: null });
+                await postClaim(picks);
+                // Refetch so the filed screen shows the crowd already on these plots.
+                setState(await fetchState());
                 setScreen({ at: 'filed' });
               })
             }
@@ -568,7 +590,14 @@ export const App = () => {
                 ? { label: 'Stake today’s claims', run: () => setScreen({ at: 'stake' }) }
                 : screen.next === 'filed'
                   ? { label: 'Back to today', run: () => setScreen({ at: 'filed' }) }
-                  : undefined
+                  : {
+                      label: 'Play today’s map',
+                      run: () => {
+                        goLive();
+                        setScreen({ at: 'loading' });
+                        void load();
+                      },
+                    }
             }
           />
         </>

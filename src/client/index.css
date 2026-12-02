@@ -357,6 +357,19 @@ h1 {
   color: var(--red-deep);
 }
 
+.crowd {
+  margin: 3px 0;
+  border-top: 1px dashed var(--sepia);
+  padding-top: 3px;
+  font-size: 0.78rem;
+}
+
+.crowd li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 /* ---------- Sheriff ---------- */
 
 .badge {
