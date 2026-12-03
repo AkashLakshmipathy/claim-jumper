@@ -321,12 +321,12 @@ const LANDMARK_NAMES: Record<LandmarkKind, readonly string[]> = {
     'the throat of cold water',
   ],
   gallows: [
-    'the tree that bears one fruit',
-    "the judge's last word",
-    'where the rope remembers',
-    'the tree no bird will sit in',
-    'where outlaws take their last step',
-    'the timber with a short drop',
+    'the tree older than the town',
+    'the oak that stands alone',
+    'where the old crow keeps watch',
+    'the tree no axe has met',
+    'where the founders signed their names',
+    'the shade at the end of the trail',
   ],
   mine: [
     "the mountain's open mouth",

@@ -549,9 +549,11 @@ export const fileClaim = async (
   });
   await store.hIncrBy(userKey(user.id), 'days', 1);
   // Remember the place at filing, so the result can say whether it held.
-  const rank = (await getState(store, user, today, now)).standing?.rank ?? 0;
-  if (rank > 0)
-    await store.hSet(filedRankKey(today), { [user.id]: String(rank) });
+  const standing = (await getState(store, user, today, now)).standing;
+  if (standing && standing.rank > 0)
+    await store.hSet(filedRankKey(today), {
+      [user.id]: `${standing.rank}/${standing.of}`,
+    });
   return { type: 'claim', picks: stored.p, streak };
 };
 
@@ -651,8 +653,36 @@ const toReveal = (
     mySheriff: null,
     mySurvey: null,
     filedRank: null,
+    filedOf: null,
     jumps: [],
     sharers: [],
+  };
+};
+
+/**
+ * A practice dig, told as if the player had filed at dawn: their place
+ * against the townsfolk alone, and every real player on their plots as a
+ * claim jumper. So the day-after story lands in the first minute.
+ */
+const practiceStory = (
+  map: SecretMap,
+  result: DayResult,
+  picks: readonly number[],
+  userId: string
+): Pick<Reveal, 'sharers' | 'jumps' | 'filedRank' | 'filedOf'> => {
+  const dawn = localsCounts(map);
+  for (const cell of picks) dawn[cell] = (dawn[cell] ?? 0) + 1;
+  const mine = haulFor(map.gold, dawn, picks, map.lode);
+  const rivals = rivalsOf(map).map((r) =>
+    haulFor(map.gold, dawn, r.picks, map.lode)
+  );
+  const sharers = sharersOf(result, picks, userId);
+  return {
+    sharers,
+    jumps: sharers,
+    // Townsfolk dig from dawn, so they keep any tie.
+    filedRank: 1 + rivals.filter((h) => h >= mine).length,
+    filedOf: rivals.length + 1,
   };
 };
 
@@ -697,7 +727,7 @@ export const getReveal = async (
       const haul = haulFor(map.gold, counts, picks, map.lode);
       return {
         ...toReveal(map, result, { picks, haul }, true, counts),
-        sharers: sharersOf(result, picks, user.id),
+        ...practiceStory(map, result, picks, user.id),
       };
     }
   }
@@ -708,16 +738,26 @@ export const getReveal = async (
   let mySheriff: Reveal['mySheriff'] = null;
   if (user && (await store.get(sheriffIdKey(day))) === user.id) {
     const picks = result.entries.map((e) => e.picks);
+    const caught = sheriffCatch(map, picks);
     mySheriff = {
       wage: sheriffWage(result.entries.map((e) => e.haul)),
       bounty: sheriffTake(map, picks),
-      ...sheriffCatch(map, picks),
+      ...caught,
+      traps: caught.traps.map((t) => ({
+        ...t,
+        names: result.entries
+          .filter((e) => e.picks.includes(t.cell))
+          .map((e) => e.name),
+      })),
     };
   }
   const mySurvey = await surveyOf(store, user, day, map);
-  const filed = user
-    ? Number(await store.hGet(filedRankKey(day), user.id))
-    : NaN;
+  // "rank/of" at filing; older records hold the rank alone.
+  const [filedAt, filedOfAll] = (
+    (user ? await store.hGet(filedRankKey(day), user.id) : undefined) ?? ''
+  ).split('/');
+  const filed = Number(filedAt);
+  const filedOf = Number(filedOfAll);
   // Who filed on this player's plots after they did: the claim jumpers.
   const jumps: Reveal['jumps'] = [];
   if (mine && user) {
@@ -750,6 +790,7 @@ export const getReveal = async (
     shared,
     mySheriff,
     filedRank: Number.isInteger(filed) && filed > 0 ? filed : null,
+    filedOf: Number.isInteger(filedOf) && filedOf > 0 ? filedOf : null,
     jumps,
     sharers: mine && user ? sharersOf(result, mine.picks, user.id) : [],
   };
@@ -923,7 +964,7 @@ export const practiceDig = async (
   return {
     ...toReveal(map, result, { picks: [...picks], haul }, true, counts),
     // Who the player would have split each plot with: other people, at once.
-    sharers: sharersOf(result, picks, user?.id ?? ''),
+    ...practiceStory(map, result, picks, user?.id ?? ''),
   };
 };
 

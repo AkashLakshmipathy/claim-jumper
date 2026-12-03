@@ -287,6 +287,14 @@ export const SheriffEditor = ({
           </button>
         ))}
       </div>
+      <p
+        className={
+          built.ok && !note ? 'note good desk-status' : 'note bad desk-status'
+        }
+        aria-live="polite"
+      >
+        {status}
+      </p>
 
       <div className="map-wrap">
         <MapView
@@ -586,12 +594,6 @@ export const SheriffEditor = ({
         )}
       </section>
 
-      <p
-        className={built.ok && !note ? 'note good' : 'note bad'}
-        aria-live="polite"
-      >
-        {status}
-      </p>
       <footer className="controls">
         {tryout ? (
           <button className="cta wide" onClick={onClose}>

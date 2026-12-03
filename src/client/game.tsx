@@ -62,7 +62,7 @@ import {
   stillMotion,
   useCountUp,
 } from './count';
-import { playDig, setSound, soundOn, wakeSound, type DigSound } from './sound';
+import { playDig, wakeSound, type DigSound } from './sound';
 import { BadgeSheet, MapKey, Sheet, Tutorial } from './Guide';
 import { mapBy } from './credit';
 import { SheriffEditor } from './SheriffEditor';
@@ -316,7 +316,7 @@ const useMedia = (query: string): boolean => {
 };
 
 /** A phone too short to show a whole riddle and a readable map together. */
-const SHORT_SCREEN = '(max-height: 699px) and (max-width: 759px)';
+const SHORT_SCREEN = '(max-width: 759px)';
 
 const Riddle = ({
   lines,
@@ -730,13 +730,16 @@ const Staking = ({
     );
   };
 
-  // The trail's end can take a stake once the walk is whole.
+  // The trail's end can take a stake once the walk is whole. On a papers
+  // day a free trace ends beside the lode, not on it: no stake there.
+  const papersEnd = map.assayClue && !guiding;
   const canStakeTrace =
     tracing &&
     trace.length > 1 &&
     traceEnd !== undefined &&
     !full &&
     !picks.includes(traceEnd) &&
+    !papersEnd &&
     (!guiding || want === undefined);
 
   const traceMarks = [
@@ -1015,6 +1018,8 @@ const Staking = ({
             onClick={() => {
               if (canStakeTrace && traceEnd !== undefined)
                 setPicked([...picks, traceEnd]);
+              // The last line is read on the papers: open them.
+              if (papersEnd && trace.length > 1 && layers) setLayer('assay');
               setTracing(false);
               setWalkOver(true);
               setMiss(null);
@@ -1022,9 +1027,11 @@ const Staking = ({
           >
             {canStakeTrace && traceEnd !== undefined
               ? `Stake ${plotLabel(traceEnd)}`
-              : guiding
-                ? 'Walk the riddle'
-                : 'Done'}
+              : papersEnd && trace.length > 1 && traceEnd !== undefined
+                ? `Read the papers by ${plotLabel(traceEnd)}`
+                : guiding
+                  ? 'Walk the riddle'
+                  : 'Done'}
           </button>
         ) : (
           <button
@@ -1121,7 +1128,6 @@ const Filed = ({
     fresh ? 600 : 0
   );
   const shownShare = fresh ? counted : share;
-  const [sound, setSoundOn] = useState(soundOn);
   // The dig can be heard: a knock for each plot, a ring for gold, the stamp.
   const digSounds: DigSound[] = fresh
     ? [
@@ -1230,7 +1236,9 @@ const Filed = ({
           </div>
         )}
         <p className="pills">
-          <span>Split at midnight UTC, in {countdown(state.msLeft)}</span>
+          <span>
+            Midnight UTC, in {countdown(state.msLeft)}: see who jumped you
+          </span>
           {state.standing && state.standing.filed > 0 && (
             <span>Filed {ordinal(state.standing.filed)} today</span>
           )}
@@ -1257,16 +1265,6 @@ const Filed = ({
                 town={state.standing.of - state.players}
               />
             )}
-            <button
-              className="link"
-              aria-pressed={sound}
-              onClick={() => {
-                setSound(!sound);
-                setSoundOn(!sound);
-              }}
-            >
-              Sound: {sound ? 'on' : 'off'}
-            </button>
           </div>
         )}
         {!state.duty && (
@@ -1347,6 +1345,15 @@ type RevealProps = {
   onBadge: () => void;
 };
 
+/** Up to two names, then how many more: "u/a, u/b and 3 more". */
+const namesOf = (names: readonly string[], count: number): string => {
+  const shown = names.slice(0, 2).map((n) => `u/${n}`);
+  const more = count - shown.length;
+  if (shown.length === 0) return `${count} claim${count === 1 ? '' : 's'}`;
+  if (more > 0) return `${shown.join(', ')} and ${more} more`;
+  return shown.length === 2 ? `${shown[0]} and ${shown[1]}` : (shown[0] ?? '');
+};
+
 /** Who found the lode, players and townsfolk told apart. */
 const finderLine = (reveal: Reveal): string => {
   const locals = Math.max(0, reveal.solved - reveal.finders);
@@ -1390,30 +1397,40 @@ const RevealView = ({
   );
   // The day's story, told first: did the place held at filing survive the
   // late diggers? "Jumped" only when someone really dug this player's plot.
-  const before = reveal.practice
-    ? null
-    : (reveal.filedRank ?? filedRank(reveal.day));
-  const jump = reveal.practice ? null : jumpOf(reveal);
+  const before =
+    reveal.filedRank ?? (reveal.practice ? null : filedRank(reveal.day));
+  const beforeOf = reveal.filedOf;
+  const jump = jumpOf(reveal);
+  // Both places carry their field, so last of 6 to last of 14 reads true.
+  const from =
+    before === null
+      ? ''
+      : `${ordinal(before)}${beforeOf ? ` of ${beforeOf}` : ''}`;
+  const to = myRank === null ? '' : `${ordinal(myRank)} of ${reveal.field}`;
   const story =
     before === null || myRank === null || sheriff
       ? null
-      : myRank === before
-        ? { text: `Held ${ordinal(myRank)}`, down: false }
-        : myRank < before
-          ? {
-              text: `Climbed: ${ordinal(before)} → ${ordinal(myRank)}`,
-              down: false,
-            }
-          : {
-              text: `${jump ? 'Jumped' : 'Slipped'}: ${ordinal(before)} → ${ordinal(myRank)}`,
-              down: true,
-            };
+      : beforeOf !== null && before === beforeOf && myRank === reveal.field
+        ? { text: `Last: ${from} → ${to}`, down: true }
+        : myRank === before && beforeOf === reveal.field
+          ? { text: `Held ${ordinal(myRank)}`, down: false }
+          : myRank <= before
+            ? {
+                text: `${myRank === before ? 'Held' : 'Climbed'}: ${from} → ${to}`,
+                down: false,
+              }
+            : {
+                text: `${jump ? 'Jumped' : 'Slipped'}: ${from} → ${to}`,
+                down: true,
+              };
   // Under it, the people: who jumped the claim, or who shared a plot.
   const beside = [...reveal.sharers].sort(
     (a, b) => b.names.length - a.names.length
   )[0];
   const grudge = jump
-    ? jumpLine(reveal, 'you')
+    ? reveal.practice
+      ? `u/${jump.names[0] ?? ''}${jump.names.length > 1 ? ` and ${jump.names.length - 1} more` : ''} dug ${plotLabel(jump.cell)} after dawn: your share fell from ${jump.before} to ${jump.after}.`
+      : jumpLine(reveal, 'you')
     : beside && beside.names[0] !== undefined
       ? `u/${beside.names[0]}${beside.names.length > 1 ? ` and ${beside.names.length - 1} more` : ''} dug ${plotLabel(beside.cell)} beside you.`
       : '';
@@ -1501,7 +1518,7 @@ const RevealView = ({
                   {plotLabel(t.cell)}{' '}
                   {t.caught === 0
                     ? 'caught nobody.'
-                    : `caught ${t.caught} claim${t.caught === 1 ? '' : 's'}: +${t.caught * FOOLED_BOUNTY} gold.`}
+                    : `caught ${namesOf(t.names, t.caught)}: +${t.caught * FOOLED_BOUNTY} gold.`}
                 </li>
               ))}
               {sheriff.solvers === 0 && sheriff.bounty > 0 && (
@@ -1513,14 +1530,16 @@ const RevealView = ({
           <>
             {story ? (
               <>
+                {reveal.practice && (
+                  <p className="fine kicker">Had you filed at dawn:</p>
+                )}
                 <p className={story.down ? 'big jumped' : 'big lode'}>
                   {story.text}
                 </p>
                 <p className="line standing">
                   <span>
                     <strong>{shownHaul}</strong> gold
-                    {foundLode ? ' · Mother Lode!' : ''} &middot;{' '}
-                    {ordinal(myRank ?? 0)} of {reveal.field}
+                    {foundLode ? ' · Mother Lode!' : ''}
                   </span>
                 </p>
               </>
@@ -1573,8 +1592,8 @@ const RevealView = ({
           <div className="details">
             {myRank !== null && (
               <FieldNote
-                players={reveal.players}
-                town={reveal.field - reveal.players}
+                players={reveal.players + (reveal.practice ? 1 : 0)}
+                town={reveal.field - reveal.players - (reveal.practice ? 1 : 0)}
               />
             )}
             <p className="fine">
@@ -2009,6 +2028,8 @@ export const App = () => {
             cta="File claims"
             busy={busy}
             need={state.claimsNeeded}
+            // A first real day starts with Plain words on, like the practice.
+            gloss={me.days === 0}
             signs={me.days >= SIGNS_AFTER ? state.signs : []}
             survey={state.mySurvey}
             surveyNew={surveyNew}

@@ -11,6 +11,7 @@ import {
   Tent,
 } from './MapView';
 import type { LandmarkKind } from '../shared/types';
+import { setSound, soundOn } from './sound';
 import { generateMap, toPublicMap } from '../shared/map';
 import {
   COUNT_NAMES,
@@ -260,6 +261,23 @@ const NorthIcon = () => (
  * The legend as picture tiles: every mark the map can carry, drawn exactly as
  * the map draws it, each with a few words. Only what the player has met.
  */
+/** The dig's sounds, on or off, remembered on this device. */
+const SoundSwitch = () => {
+  const [on, setOn] = useState(soundOn);
+  return (
+    <button
+      className="link"
+      aria-pressed={on}
+      onClick={() => {
+        setSound(!on);
+        setOn(!on);
+      }}
+    >
+      Sound when you dig: {on ? 'on' : 'off'}
+    </button>
+  );
+};
+
 export const MapKey = ({
   onClose,
   kinds,
@@ -413,6 +431,7 @@ export const MapKey = ({
       )}
       {!simple && <Tile art={<Signpost />} label="A player’s sign" />}
     </ul>
+    <SoundSwitch />
   </Sheet>
 );
 

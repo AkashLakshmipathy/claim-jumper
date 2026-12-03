@@ -66,7 +66,7 @@ export const KIND_NAMES: Record<LandmarkKind, string> = {
   graveyard: 'Graveyard',
   chapel: 'Chapel',
   well: 'Well',
-  gallows: 'Hanging tree',
+  gallows: 'Lone oak',
   mine: 'Mine',
   windmill: 'Windmill',
   saloon: 'Saloon',
@@ -102,9 +102,11 @@ export const GLYPHS: Record<LandmarkKind, ReactNode> = {
   ),
   gallows: (
     <>
-      <path d="M-12 18v-36h20M-12 -8l10 -10M-18 18h16" />
-      <path d="M8 -18v10" />
-      <ellipse cx="8" cy="-3" rx="4" ry="5" />
+      <path
+        d="M-3 18v-14M3 18v-14M-3 4c-14 2 -18 -10 -10 -14c-2 -9 9 -13 13 -7c5 -7 16 -2 13 6c9 3 5 17 -6 15z"
+        fill="#efe3c8"
+      />
+      <path d="M-14 18h28M0 4v-8M0 -1l-6 -5M0 -2l6 -5" />
     </>
   ),
   mine: (
@@ -698,7 +700,9 @@ export const MapView = ({
             transform={
               truth
                 ? `translate(${xOf(l.cell) * CELL + 84} ${yOf(l.cell) * CELL + 15}) scale(0.4)`
-                : `translate(${cx(l.cell) - 14} ${cy(l.cell) - 20}) scale(0.92)`
+                : picks.includes(l.cell)
+                  ? `translate(${cx(l.cell) - 28} ${cy(l.cell) - 14}) scale(0.72)`
+                  : `translate(${cx(l.cell) - 14} ${cy(l.cell) - 20}) scale(0.92)`
             }
           >
             {GLYPHS[l.kind]}

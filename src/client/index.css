@@ -113,7 +113,10 @@ body,
   .shell > .card,
   .shell > .panel {
     grid-row: 5;
-    max-height: 46dvh;
+  }
+
+  /* A tall card lets the side column scroll, not the card inside it. */
+  .shell:has(> .card:not(.ledger)) {
     overflow-y: auto;
   }
   .shell > .note {
@@ -1879,4 +1882,24 @@ html:not(.motion) .card.dug .race {
 .fine.news {
   color: var(--ink);
   font-style: italic;
+}
+
+/* "Had you filed at dawn:" above a practice result's story. */
+.fine.kicker {
+  margin-bottom: -4px;
+  text-align: center;
+  font-style: italic;
+}
+
+/* On the Sheriff's desk the verdict sits under the tabs, never under a button. */
+.note.desk-status {
+  min-height: 0;
+}
+
+/* Short phones: the filed card drops its Sheriff teaser so it ends above the buttons. */
+@media (max-height: 700px) and (max-width: 759px) {
+  .card.dug > .link.teaser,
+  .card.still > .link.teaser {
+    display: none;
+  }
 }

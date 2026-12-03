@@ -109,10 +109,13 @@ export type Reveal = {
     bounty: number;
     caught: number;
     solvers: number;
-    traps: TrapCatch[];
+    /** Each trap, with the players it caught. */
+    traps: (TrapCatch & { names: string[] })[];
   } | null;
   /** This player's place in the race at the moment they filed, if known. */
   filedRank: number | null;
+  /** How many were in the race at that moment. */
+  filedOf: number | null;
   /**
    * Claim jumpers: for each of this player's plots, the players who filed on
    * it after they did, earliest first. Plots nobody jumped are left out.

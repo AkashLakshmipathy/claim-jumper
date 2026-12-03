@@ -16,6 +16,14 @@ forged papers.
 One play takes two or three minutes. Come back the next day for the split,
 your rank, and a new map.
 
+## Quick start
+
+1. Open today's post in the subreddit: r/________ (fill in).
+2. A first visit is a 60-second practice dig: walk the riddle line by line,
+   stake three plots, file.
+3. Come back after midnight UTC to see who jumped your claim.
+4. Strike richest on a day and you draw a later day's map.
+
 ## How to play
 
 ### 1. Read the riddle
