@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildFromDesign, generateMap, randomDesign } from '../../shared/map';
-import { LODE_SHARE_CAP, localsCounts } from '../../shared/scoring';
+import {
+  haulFor,
+  LODE_SHARE_CAP,
+  localsCounts,
+  rivalsOf,
+} from '../../shared/scoring';
 import {
   closeDay,
   dayOf,
@@ -178,9 +183,20 @@ describe('reveal', () => {
     expect(reveal.counts[others[0] ?? 0]).toBe(
       (locals[others[0] ?? 0] ?? 0) + 2
     );
-    expect(reveal.myRank).toBe(1);
-    expect(reveal.top[0]?.name).toBe('ann');
-    expect(reveal.top[1]?.name).toBe('bob');
+    // Players and the five named townsfolk are ranked together.
+    expect(reveal.field).toBe(7);
+    const board = [
+      ...reveal.top.filter((r) => r.town),
+      ...rivalsOf(map)
+        .filter((r) => !reveal.top.some((t) => t.name === r.name))
+        .map((r) => ({
+          name: r.name,
+          haul: haulFor(map.gold, reveal.counts, r.picks, map.lode),
+        })),
+    ];
+    const above = board.filter((r) => r.haul > (reveal.myHaul ?? 0)).length;
+    expect(reveal.myRank).toBe(1 + above);
+    expect(reveal.top.some((r) => r.town)).toBe(true);
 
     // Each plot pays a whole share; the haul is their sum.
     const shared = others.reduce(
@@ -265,7 +281,11 @@ describe('sheriff', () => {
     const desk = await getDesk(store, ann, at(4));
     expect(desk.day).toBe(5);
     expect(desk.submitted).toBe(false);
-    const design = { ...desk.design, goldSeed: 77 };
+    // A Sheriff may reshuffle the honest gold; use a shuffle that builds.
+    let seed = 77;
+    while (!buildFromDesign(5, { ...desk.design, goldSeed: seed }, 'ann').ok)
+      seed++;
+    const design = { ...desk.design, goldSeed: seed };
     expect(await submitDesign(store, ann, design, at(4))).toEqual({
       type: 'posted',
       day: 5,
@@ -361,9 +381,13 @@ describe('sheriff', () => {
             (built.map.gold[built.map.lode] ?? 0)
         : -1;
     };
-    const expected = total(1, 0);
-    for (let seed = 1; seed < 40; seed++)
-      expect(total(seed, seed)).toBe(expected);
+    // Shuffles a "beside" clue rejects (-1) are skipped; every map that builds
+    // carries the same gold outside the lode.
+    const totals = Array.from({ length: 40 }, (_, seed) =>
+      total(seed + 1, seed)
+    ).filter((t) => t >= 0);
+    expect(totals.length).toBeGreaterThan(20);
+    expect(new Set(totals).size).toBe(1);
   });
 });
 
@@ -418,5 +442,30 @@ describe('sharing and the Sheriff’s result', () => {
     const state = await getState(store, ann, 4, at(4));
     const map = generateMap(3);
     expect(state.yesterdayFinders).toBe(localsCounts(map)[map.lode]);
+  });
+});
+
+describe('the race so far', () => {
+  it('ranks filed players by their haul if the dig closed now', async () => {
+    const store = memoryStore();
+    const map = generateMap(3);
+    expect((await getState(store, ann, 3, at(3))).standing).toBeNull();
+    // Ann takes the lode; Bob takes three plots nobody rich would pick.
+    const poor = map.gold
+      .map((g, c) => ({ g, c }))
+      .filter(({ c }) => c !== map.lode)
+      .sort((a, b) => a.g - b.g)
+      .slice(0, 3)
+      .map(({ c }) => c);
+    const rest = [0, 1, 2, 3, 4, 5].filter(
+      (c) => c !== map.lode && !poor.includes(c)
+    );
+    await fileClaim(store, ann, 3, [map.lode, ...rest.slice(0, 2)], at(3));
+    await fileClaim(store, bob, 3, poor, at(3));
+    const state = await getState(store, bob, 3, at(3));
+    const leader = await getState(store, ann, 3, at(3));
+    // Two players and five named townsfolk in the race.
+    expect(state.standing?.of).toBe(7);
+    expect(leader.standing?.rank).toBeLessThan(state.standing?.rank ?? 0);
   });
 });

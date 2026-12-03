@@ -1,5 +1,7 @@
 import {
+  besideFrom,
   carelessAnswer,
+  neighbours,
   generateRiddle,
   isRail,
   isRiver,
@@ -110,6 +112,7 @@ const RIDDLE_ADVICE: Record<string, string> = {
     'Two landmarks match the first line. Say which one: nearest to, or farthest from, another landmark.',
   'walked off the map': 'The riddle walks off the edge of the map.',
   'never reached': 'One leg never reaches the river or railway it names.',
+  'beside not last': 'A "dig beside" leg can only be the last one.',
   'starts on feature':
     'A leg says to walk until the river or railway, but it already starts there. Walk off it first.',
   'wrong length': 'The riddle needs two to four legs after the start.',
@@ -210,6 +213,7 @@ export const buildFromDesign = (
   tricks[design.forgedHigh] = 'forgedHigh';
   tricks[design.forgedLow] = 'forgedLow';
 
+  const besideClue = design.steps[design.steps.length - 1]?.t === 'beside';
   const rng = mulberry32(hashSeed(`gold-${day}-${design.goldSeed}`));
   const honest = shuffle(rng, HONEST_GOLD);
   const gold: number[] = [];
@@ -222,10 +226,13 @@ export const buildFromDesign = (
     if (trick === 'lode') {
       // The lode lies too deep for the eye or the assayer. Its surface reads
       // like any poor or middling plot, chosen afresh each day, so only the
-      // riddle can find it.
+      // riddle can find it. When the riddle ends "beside" a spot, the lode's
+      // clean paper must outshine its neighbours', so it reads a little richer.
       g = pick(rng, LODE_SIZES);
       look = pick(rng, [0, 1, 1, 2]);
-      const lo = pick(rng, [0, 5, 10, 15, 20]);
+      const lo = besideClue
+        ? pick(rng, [25, 30, 35])
+        : pick(rng, [0, 5, 10, 15, 20]);
       assay = { lo, hi: lo + 20 };
     } else if (trick === 'fools') {
       g = 0;
@@ -258,6 +265,26 @@ export const buildFromDesign = (
     });
   }
 
+  // A "beside" clue must have one answer: the lode's clean paper promises
+  // more than any other clean paper beside the spot the walk reached.
+  const from = besideFrom(design.steps, walk.path);
+  if (from !== null) {
+    const mid = (c: number) => {
+      const p = plots[c];
+      return p ? (p.assayLo + p.assayHi) / 2 : 0;
+    };
+    const rival = neighbours(from).find(
+      (c) => c !== lode && !plots[c]?.smudged && mid(c) >= mid(lode)
+    );
+    if (rival !== undefined) {
+      return {
+        ok: false,
+        reason:
+          'Beside the end of the walk, another clean paper promises as much as the Mother Lode. Reshuffle the honest gold, or move a trick there.',
+      };
+    }
+  }
+
   return {
     ok: true,
     map: {
@@ -265,6 +292,7 @@ export const buildFromDesign = (
       sheriff,
       terrain,
       plots,
+      assayClue: besideClue,
       riddle: renderRiddle(
         design.steps,
         mulberry32(hashSeed(`words-${day}-${design.wordSeed}`))
@@ -326,19 +354,38 @@ export const randomDesign = (day: number): Design => {
     used.add(cell);
     return cell;
   };
-  // The plot a careless reading of the riddle leads to is baited.
-  const fools = [place(carelessAnswer(riddle.steps, terrain)), place()];
-  return {
+  // A "beside" clue: the vein's honest paper is rich, so it stays clear of the
+  // plots around the clue, and a fool's gold plot glitters beside the lode
+  // to catch readers who trust the ground instead of the papers.
+  const from = besideFrom(riddle.steps, riddle.path);
+  const around =
+    from === null ? [] : neighbours(from).filter((c) => c !== riddle.cell);
+  for (const c of around) used.add(c);
+  const careless = carelessAnswer(riddle.steps, terrain);
+  for (const c of around) used.delete(c);
+  const bait = from === null ? careless : (around[0] ?? careless);
+  const fools = [place(bait), place()];
+  for (const c of around) used.add(c);
+  const vein = place();
+  for (const c of around) if (c !== fools[0] && c !== fools[1]) used.delete(c);
+  const design: Design = {
     variant,
     landmarks,
     steps: riddle.steps,
     wordSeed: randInt(rng, 0, 9999),
     goldSeed: randInt(rng, 0, 9999),
     fools,
-    vein: place(),
+    vein,
     forgedHigh: place(),
     forgedLow: place(),
   };
+  // Honest gold is shuffled by goldSeed; try seeds until the clue has one answer.
+  for (let i = 0; i < 500; i++) {
+    const seed = (design.goldSeed + i * 7919) % 10000;
+    if (buildFromDesign(day, { ...design, goldSeed: seed }, DEFAULT_SHERIFF).ok)
+      return { ...design, goldSeed: seed };
+  }
+  return design;
 };
 
 /** The game's own map for a day. Same day in, same map out. */
@@ -356,6 +403,7 @@ export const toPublicMap = (map: SecretMap): PublicMap => ({
   terrain: map.terrain,
   plots: map.plots,
   riddle: map.riddle,
+  assayClue: map.steps[map.steps.length - 1]?.t === 'beside',
 });
 
 // ---------------------------------------------------------------------------
@@ -399,6 +447,7 @@ const parseStep = (raw: unknown): Step | null => {
   }
   const dir = asDir(raw['dir']);
   if (!dir) return null;
+  if (raw['t'] === 'beside') return { t: 'beside', dir };
   if (raw['t'] === 'walk') {
     const count = asInt(raw['count']);
     return count !== null && count >= 1 && count <= 4

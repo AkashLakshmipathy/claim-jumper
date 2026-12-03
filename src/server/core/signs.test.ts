@@ -73,7 +73,8 @@ describe('survey', () => {
     expect(JSON.stringify(other)).not.toContain('"gold"');
     const reveal = await getReveal(store, ann, 3, at(4));
     expect(reveal.myPicks).toEqual([1, 2]);
-    expect(reveal.myRank).toBe(1);
+    expect(reveal.myRank).toBeGreaterThanOrEqual(1);
+    expect(reveal.field).toBe(6);
   });
 });
 

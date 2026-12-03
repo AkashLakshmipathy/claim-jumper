@@ -105,7 +105,14 @@ export const evaluate = (
   for (const step of steps.slice(1)) {
     if (step.t === 'start') return { ok: false, reason: 'second start' };
     const { dx, dy } = DELTA[step.dir];
-    if (step.t === 'walk') {
+    if (step.t === 'beside') {
+      if (step !== steps[steps.length - 1])
+        return { ok: false, reason: 'beside not last' };
+      x += dx;
+      y += dy;
+      if (!inBounds(x, y)) return { ok: false, reason: 'walked off the map' };
+      path.push(cellOf(x, y));
+    } else if (step.t === 'walk') {
       for (let i = 0; i < step.count; i++) {
         x += dx;
         y += dy;
@@ -145,6 +152,21 @@ export const evaluate = (
   }
   return { ok: true, cell: cellOf(x, y), path };
 };
+
+/** The plots touching `cell` on its four sides: the choices for a "beside" leg. */
+export const neighbours = (cell: number): number[] =>
+  DIRS.map((d) => ({ x: xOf(cell) + DELTA[d].dx, y: yOf(cell) + DELTA[d].dy }))
+    .filter(({ x, y }) => inBounds(x, y))
+    .map(({ x, y }) => cellOf(x, y));
+
+/** Where a riddle stands just before its "beside" leg, or null if it has none. */
+export const besideFrom = (
+  steps: readonly Step[],
+  path: readonly number[]
+): number | null =>
+  steps[steps.length - 1]?.t === 'beside'
+    ? (path[path.length - 2] ?? null)
+    : null;
 
 /** Extra rules that make a valid riddle a fair and interesting one. */
 export const validate = (
@@ -301,6 +323,13 @@ const EDGE_NAMES: readonly string[] = [
   'until there is no more map to walk',
 ];
 
+/** The "beside" leg never names a direction: the assay papers must decide it. */
+const BESIDE_LINES: readonly string[] = [
+  'Of the plots beside you, dig where the clean-sealed paper promises most.',
+  'Look to the plots at your elbows: trust the honest paper that runs richest.',
+  'Then ask the assayer: of your neighbours, the clean seal with the biggest promise.',
+];
+
 const SIDE_WORDS: Record<Dir, readonly string[]> = {
   N: ['north of', 'on the cold-star side of'],
   S: ['south of', 'on the noon-sun side of'],
@@ -445,6 +474,8 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
           : `${cap(verb)} ${pick(rng, DIR_NAMES[step.dir])}, ${count}.`
       );
       prev = step.dir;
+    } else if (step.t === 'beside') {
+      lines.push(pick(rng, BESIDE_LINES));
     } else if (step.feature === 'edge') {
       const turn = turnFrom(rng, step.dir, prev);
       const edge = edges.shift() ?? pick(rng, EDGE_NAMES);
@@ -538,8 +569,10 @@ export const generateRiddle = (
   for (let attempt = 0; attempt < 4000; attempt++) {
     const strict = attempt < 2500;
     const steps: Step[] = [randomStart(rng, terrain)];
-    const moves = randInt(rng, 2, 4);
+    const besideLeg = rng() < 0.35;
+    const moves = randInt(rng, 2, 4) - (besideLeg ? 1 : 0);
     for (let i = 0; i < moves; i++) steps.push(randomMove(rng));
+    if (besideLeg) steps.push({ t: 'beside', dir: pick(rng, DIRS) });
 
     const result = validate(steps, terrain);
     if (!result.ok || !allowed(result.cell)) continue;

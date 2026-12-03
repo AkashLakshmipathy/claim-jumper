@@ -33,6 +33,9 @@ The riddle starts at a landmark and walks across the map:
   or from where you face ("bear left", "double back").
 - Legs end after a number of strides, at the river ("the silver road"), at
   the railway ("the twin ribbons"), or at the edge of the map.
+- About one riddle in three ends **on the papers**: "Of the plots beside you,
+  dig where the clean-sealed paper promises most." The walk brings you to a
+  spot, and only the assays tell you which neighbouring plot holds the lode.
 - Tap a line of the riddle to strike it off once you have walked it.
 
 ### 2. Stake three claims
@@ -54,8 +57,9 @@ again or press × in the ledger.
 ### 3. See what you struck
 
 The moment you file, the gold under your three plots is dug up and shown on
-the map, with how many people have staked each plot so far. The split itself
-waits for midnight UTC, because more diggers may still come.
+the map, with how many people have staked each plot so far, and where you
+would place if the dig closed now. The split itself waits for midnight UTC,
+because more diggers may still come.
 
 ### 4. Come back for the split
 
@@ -66,6 +70,11 @@ path is drawn across the map and the Mother Lode is marked with a star.
 - **The Mother Lode** holds 150 to 250 gold, but each finder takes **at most
   40** from it, so solving the riddle is worth about one good claim. Your
   other two picks decide the day.
+- **The race**: you are ranked against the other players and five named
+  townsfolk who dig every day: Ol' Whiskers always solves the riddle, Silent
+  Sal sometimes does, Calamity Jo trusts any clean paper, Nugget Ned chases
+  glitter and Two-Mule Tom digs wherever his mules stop. Beating Whiskers
+  takes the riddle and two good reads.
 - **Streaks** count days in a row with filed claims.
 - **Titles** grow with lifetime gold: Tenderfoot, Prospector, Sourdough,
   Forty-Niner, Bonanza King. Your title shows as your subreddit flair.

@@ -13,6 +13,7 @@ import { createRoot } from 'react-dom/client';
 import { showToast } from '@devvit/web/client';
 import type {
   DeskResponse,
+  LeaderRow,
   Reveal,
   SignView,
   StateResponse,
@@ -40,7 +41,7 @@ import {
   postSurvey,
 } from './api';
 import { MapView, type Layer, type Plan } from './MapView';
-import { MapKey, Sheet, Tutorial } from './Guide';
+import { BadgeSheet, MapKey, Sheet, Tutorial } from './Guide';
 import { mapBy } from './credit';
 import { SheriffEditor } from './SheriffEditor';
 
@@ -131,6 +132,19 @@ const markRevealSeen = (day: number): void => {
 type Help = { onGuide: () => void; onKey: () => void };
 
 const LOOK_WORDS = ['bare rock', 'a few flecks', 'good colour', 'glittering'];
+
+/** A leaderboard name: a player as u/name, a townsfolk rival by name. */
+const who = (row: LeaderRow): string => (row.town ? row.name : `u/${row.name}`);
+
+/** 1st, 2nd, 3rd, 4th… */
+const ordinal = (n: number): string => {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13
+      ? 'th'
+      : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${n % 10 > 3 ? 'th' : suffix}`;
+};
 
 const countdown = (ms: number): string => {
   const mins = Math.max(0, Math.floor(ms / 60_000));
@@ -341,13 +355,16 @@ const coachTip = (
   picks: number,
   need: number,
   cta: string,
-  practice: boolean
+  practice: boolean,
+  assayClue: boolean
 ): string => {
   // Kept short so every tip fits the same box and the map never jumps.
   if (picks === 0)
-    return practice
-      ? 'A warm-up on yesterday’s map. Follow the riddle and tap the plot where it ends.'
-      : 'Follow the riddle across the map. Tap the plot where it ends.';
+    return assayClue
+      ? 'This riddle ends on the papers: walk it, then tap Assays and pick the clean seal that promises most.'
+      : practice
+        ? 'A warm-up on yesterday’s map. Follow the riddle and tap the plot where it ends.'
+        : 'Follow the riddle across the map. Tap the plot where it ends.';
   if (picks === 1)
     return 'Two more. A plot’s gold is split between its diggers: a quiet plot can beat a crowded one.';
   if (picks < need)
@@ -368,6 +385,8 @@ type StakingProps = {
   need: number;
   /** Offer the assay papers. Off for the practice dig, to keep it simple. */
   layers: boolean;
+  /** The warm-up dig on yesterday's map. */
+  practice?: boolean;
   signs: readonly SignView[];
   survey: { cell: number; gold: number; atLeast: boolean } | null;
   /** Absent on the practice dig, and until a player has a few days behind them. */
@@ -389,6 +408,7 @@ const Staking = ({
   busy,
   need,
   layers,
+  practice = false,
   signs,
   survey,
   onSurvey,
@@ -468,7 +488,9 @@ const Staking = ({
 
       {coach && !surveying && (
         <p className="coach" aria-live="polite">
-          <span>{coachTip(picks.length, need, cta, !layers)}</span>
+          <span>
+            {coachTip(picks.length, need, cta, practice, map.assayClue)}
+          </span>
           <button className="link" onClick={onCoachDone}>
             No more tips
           </button>
@@ -598,13 +620,21 @@ type FiledProps = {
   onPlant: (cell: number, phrase: number) => void;
   onYesterday: () => void;
   onShare: () => void;
+  onBadge: () => void;
 };
 
 /**
  * After filing: the gold under your own plots is dug up at once. Only the
  * split stays secret until midnight, because more diggers may still come.
  */
-const Filed = ({ state, busy, onPlant, onYesterday, onShare }: FiledProps) => {
+const Filed = ({
+  state,
+  busy,
+  onPlant,
+  onYesterday,
+  onShare,
+  onBadge,
+}: FiledProps) => {
   const [cell, setCell] = useState<number | null>(null);
   const [phrase, setPhrase] = useState(0);
   const mine = state.signs.find((s) => s.mine);
@@ -676,10 +706,36 @@ const Filed = ({ state, busy, onPlant, onYesterday, onShare }: FiledProps) => {
         {state.mySurvey && (
           <p className="fine report">{surveyReport(state.mySurvey)}</p>
         )}
+        {state.standing && state.standing.rank > 0 && (
+          <>
+            <p className="line standing">
+              <span>
+                If the dig closed now:{' '}
+                <strong>{ordinal(state.standing.rank)}</strong> of{' '}
+                {state.standing.of}
+              </span>
+            </p>
+            {state.standing.of > 1 && (
+              <p className="fine podium">
+                {state.standing.top.map((row, i) => (
+                  <span key={row.name}>
+                    {['🥇', '🥈', '🥉'][i]}{' '}
+                    {row.name === state.me.username ? 'you' : who(row)}{' '}
+                    {row.haul}
+                  </span>
+                ))}
+              </p>
+            )}
+          </>
+        )}
         <p className="fine">
-          Your share so far: <strong>{share} gold</strong>. More diggers may
-          join before the split at midnight UTC, in {countdown(state.msLeft)}.
+          Your share so far: <strong>{share} gold</strong>. Shares shrink as
+          more diggers join before the split at midnight UTC, in{' '}
+          {countdown(state.msLeft)}.
         </p>
+        <button className="link teaser" onClick={onBadge}>
+          &#9733; Richest at midnight draws a map for the whole town. See how
+        </button>
         {canSign &&
           (mine ? (
             <p className="fine">
@@ -749,6 +805,7 @@ type RevealProps = {
   justPractised: boolean;
   busy: boolean;
   onShare: () => void;
+  onBadge: () => void;
 };
 
 /** Who found the lode, players and townsfolk told apart. */
@@ -780,9 +837,10 @@ const RevealView = ({
   justPractised,
   busy,
   onShare,
+  onBadge,
 }: RevealProps) => {
   const [details, setDetails] = useState(false);
-  const { map, counts, myHaul, myRank, myPicks, players, top, signs } = reveal;
+  const { map, counts, myHaul, myRank, myPicks, top, signs } = reveal;
   const sheriff = reveal.mySheriff;
   const canShare =
     !reveal.practice && (myHaul !== null || sheriff !== null) && !reveal.shared;
@@ -847,11 +905,19 @@ const RevealView = ({
             <Rows rows={rows} />
             <p className="line">
               <span>
-                {myRank !== null && players > 0
-                  ? `Rank ${myRank} of ${players}`
-                  : 'Practice dig: not ranked'}
+                {myRank === null
+                  ? 'Not ranked'
+                  : reveal.practice
+                    ? `Practice: you’d have placed ${ordinal(myRank)} of ${reveal.field}`
+                    : `Rank ${myRank} of ${reveal.field}`}
               </span>
             </p>
+            {justPractised && (
+              <button className="link teaser" onClick={onBadge}>
+                &#9733; Win a real day and you draw tomorrow&rsquo;s map. See
+                how
+              </button>
+            )}
           </>
         ) : (
           <p className="big">You sat this one out</p>
@@ -864,7 +930,7 @@ const RevealView = ({
           <p className="fine podium">
             {top.slice(0, 3).map((row, i) => (
               <span key={row.name}>
-                {['🥇', '🥈', '🥉'][i]} u/{row.name} {row.haul}
+                {['🥇', '🥈', '🥉'][i]} {who(row)} {row.haul}
               </span>
             ))}
           </p>
@@ -918,7 +984,7 @@ const RevealView = ({
               <ol className="top">
                 {top.map((row) => (
                   <li key={row.name}>
-                    <span>u/{row.name}</span>
+                    <span>{who(row)}</span>
                     <span>{row.haul}</span>
                   </li>
                 ))}
@@ -971,7 +1037,7 @@ export const App = () => {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [newsShown, setNewsShown] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'tutorial' | 'key' | null>(null);
+  const [sheet, setSheet] = useState<'tutorial' | 'key' | 'badge' | null>(null);
   // A comment is only posted after the player has read it.
   const [preview, setPreview] = useState<{
     text: string;
@@ -1223,7 +1289,9 @@ export const App = () => {
           <Staking
             map={state.practiceMap}
             hint="Stake three plots. Gold in a plot is split between everyone who digs it."
-            layers={false}
+            // Ground only, unless the riddle itself needs the assay papers.
+            layers={state.practiceMap.assayClue}
+            practice
             coach={coach}
             onCoachDone={endCoach}
             cta="Dig"
@@ -1318,6 +1386,7 @@ export const App = () => {
             state={state}
             busy={busy}
             onYesterday={showYesterday}
+            onBadge={() => setSheet('badge')}
             onShare={() =>
               setPreview({
                 text: filedShareText(map.day, state.myGold ?? [], state.myLode),
@@ -1354,6 +1423,7 @@ export const App = () => {
           <RevealView
             reveal={screen.reveal}
             justPractised={screen.justPractised ?? false}
+            onBadge={() => setSheet('badge')}
             gold={me.lifetime}
             showSigns={me.days > SIGNS_AFTER}
             busy={busy}
@@ -1407,6 +1477,7 @@ export const App = () => {
           last={screen.at === 'practice' ? 'Practice dig' : 'Start digging'}
         />
       )}
+      {sheet === 'badge' && <BadgeSheet onClose={() => setSheet(null)} />}
       {sheet === 'key' && (
         <MapKey
           onClose={() => setSheet(null)}

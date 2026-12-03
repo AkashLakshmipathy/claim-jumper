@@ -1,7 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AssayTag, Flecks, GLYPHS, INK, KIND_NAMES, Stake } from './MapView';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  AssayTag,
+  Flecks,
+  GLYPHS,
+  INK,
+  KIND_NAMES,
+  Stake,
+  MapView,
+} from './MapView';
 import type { LandmarkKind } from '../shared/types';
 import { LODE_SHARE_CAP } from '../shared/scoring';
+import { generateMap, toPublicMap } from '../shared/map';
 
 /** Fixed day for the sample drawings, so they never change. */
 const SAMPLE_DAY = 7;
@@ -130,7 +139,106 @@ export const Sheet = ({
   );
 };
 
-/** The legend: every mark the map can carry, drawn exactly as the map draws it. */
+/**
+ * What the day's winner gets to do, shown before anyone has won: the riddle's
+ * path and star, the traps, and the three steps of the Sheriff's desk.
+ */
+export const BadgeSheet = ({ onClose }: { onClose: () => void }) => {
+  // A sample of a Sheriff's work: a generated map with its riddle path and traps.
+  const SAMPLE = useMemo(() => generateMap(12), []);
+  return (
+    <Sheet title="Wear the badge" onClose={onClose}>
+      <p className="tut-text">
+        The richest prospector of each day becomes the <strong>Sheriff</strong>{' '}
+        and draws a later day&rsquo;s map for the whole town.
+      </p>
+      <div className="badge-art">
+        <MapView
+          map={toPublicMap(SAMPLE)}
+          layer="ground"
+          picks={[]}
+          bare
+          plan={{
+            path: SAMPLE.path,
+            lode: SAMPLE.lode,
+            marks: SAMPLE.tricks.flatMap((t, cell) =>
+              t === 'fools'
+                ? [{ cell, label: 'FOOL’S' }]
+                : t === 'vein'
+                  ? [{ cell, label: 'VEIN' }]
+                  : t === 'forgedHigh' || t === 'forgedLow'
+                    ? [{ cell, label: 'FORGED' }]
+                    : []
+            ),
+          }}
+        />
+      </div>
+      <ol className="key-list badge-steps">
+        <li>
+          <strong>1. Land.</strong> Place the landmarks: two of a kind make a
+          harder riddle.
+        </li>
+        <li>
+          <strong>2. Riddle.</strong> Pick a start and the legs. The game checks
+          it has exactly one answer and writes it in verse.
+        </li>
+        <li>
+          <strong>3. Gold.</strong> Hide fool&rsquo;s gold, a buried vein and
+          forged papers. Every claim your traps catch pays you a bounty.
+        </li>
+      </ol>
+    </Sheet>
+  );
+};
+
+/** One tile of the key: a picture and a few words. */
+const Tile = ({ art, label }: { art: ReactNode; label: string }) => (
+  <li>
+    {art}
+    <span>{label}</span>
+  </li>
+);
+
+const RiverIcon = () => (
+  <svg className="glyph" viewBox="0 0 52 52" aria-hidden="true">
+    <path
+      d="M26 0C26 20 14 30 26 52"
+      fill="none"
+      stroke="#7da3b3"
+      strokeWidth="14"
+    />
+  </svg>
+);
+
+const RailIcon = () => (
+  <svg className="glyph" viewBox="0 0 52 52" aria-hidden="true">
+    <g stroke={INK}>
+      <path d="M0 19H52M0 33H52" strokeWidth="2.4" />
+      <path d="M6 14v24M18 14v24M30 14v24M42 14v24" strokeWidth="3" />
+    </g>
+  </svg>
+);
+
+const NorthIcon = () => (
+  <svg className="glyph" viewBox="0 0 52 52" aria-hidden="true">
+    <path d="M26 6l-9 18h18z" fill={INK} />
+    <text
+      x="26"
+      y="44"
+      textAnchor="middle"
+      fontSize="16"
+      fontWeight="700"
+      fill={INK}
+    >
+      N
+    </text>
+  </svg>
+);
+
+/**
+ * The legend as picture tiles: every mark the map can carry, drawn exactly as
+ * the map draws it, each with a few words. Only what the player has met.
+ */
 export const MapKey = ({
   onClose,
   kinds,
@@ -143,130 +251,80 @@ export const MapKey = ({
   simple?: boolean | undefined;
 }) => (
   <Sheet title="Map key" onClose={onClose}>
-    <h3>Landmarks on this map</h3>
-    <p className="fine">
-      The riddle never names them plainly. Match its words to these shapes.
-    </p>
+    <h3>Landmarks</h3>
     <ul className="key-grid">
       {LANDMARKS.filter((k) => !kinds || kinds.includes(k)).map((kind) => (
-        <li key={kind}>
-          <Glyph kind={kind} />
-          <span>{KIND_NAMES[kind]}</span>
-        </li>
+        <Tile key={kind} art={<Glyph kind={kind} />} label={KIND_NAMES[kind]} />
       ))}
     </ul>
+    <p className="fine">The riddle never names them plainly.</p>
 
     <h3>The land</h3>
-    <ul className="key-list">
-      <li>
-        <svg className="glyph" viewBox="0 0 52 52" aria-hidden="true">
-          <path
-            d="M26 0C26 20 14 30 26 52"
-            fill="none"
-            stroke="#7da3b3"
-            strokeWidth="14"
-          />
-        </svg>
-        <span>The river. It runs north to south through every row.</span>
-      </li>
-      <li>
-        <svg className="glyph" viewBox="0 0 52 52" aria-hidden="true">
-          <g stroke={INK}>
-            <path d="M0 19H52M0 33H52" strokeWidth="2.4" />
-            <path d="M6 14v24M18 14v24M30 14v24M42 14v24" strokeWidth="3" />
-          </g>
-        </svg>
-        <span>The railway. It crosses west to east along one row.</span>
-      </li>
-      <li>
-        <svg className="glyph" viewBox="0 0 52 52" aria-hidden="true">
-          <path d="M26 6l-9 18h18z" fill={INK} />
-          <text
-            x="26"
-            y="44"
-            textAnchor="middle"
-            fontSize="16"
-            fontWeight="700"
-            fill={INK}
-          >
-            N
-          </text>
-        </svg>
-        <span>
-          North is up. Sunrise is east (right), sunset is west (left). Rows 1 to
-          5 run north to south.
-        </span>
-      </li>
+    <ul className="key-grid">
+      <Tile art={<RiverIcon />} label="River" />
+      <Tile art={<RailIcon />} label="Railway" />
+      <Tile art={<NorthIcon />} label="North is up" />
     </ul>
 
     <h3>Ground</h3>
-    <ul className="key-grid four">
+    <ul className="key-grid">
       {GROUND.map((g) => (
-        <li key={g.look}>
-          <Swatch>
-            <Flecks day={SAMPLE_DAY} cell={0} look={g.look} pyrite={false} />
-          </Swatch>
-          <span>{g.label}</span>
-        </li>
+        <Tile
+          key={g.look}
+          art={
+            <Swatch>
+              <Flecks day={SAMPLE_DAY} cell={0} look={g.look} pyrite={false} />
+            </Swatch>
+          }
+          label={g.label}
+        />
       ))}
-    </ul>
-    <ul className="key-list">
-      <li>
-        <Swatch>
-          <Flecks day={SAMPLE_DAY} cell={0} look={3} pyrite />
-        </Swatch>
-        <span>
-          Paler, brassy glitter is pyrite: fool&rsquo;s gold, worth nothing.
-        </span>
-      </li>
+      <Tile
+        art={
+          <Swatch>
+            <Flecks day={SAMPLE_DAY} cell={0} look={3} pyrite />
+          </Swatch>
+        }
+        label="Pale: fool’s gold"
+      />
     </ul>
 
     {!simple && (
       <>
-        <h3>Assay papers (the Assays view)</h3>
-        <ul className="key-list">
-          <li>
-            <Swatch>
-              <AssayTag cell={0} lo={30} hi={50} smudged={false} />
-            </Swatch>
-            <span>
-              The gold near the surface lies in this range. A clean ring seal
-              means the paper is honest. The Mother Lode lies deeper than any
-              assay reaches.
-            </span>
-          </li>
-          <li>
-            <Swatch>
-              <AssayTag cell={0} lo={50} hi={70} smudged />
-            </Swatch>
-            <span>
-              A smudged seal means a forged paper. The number is a lie, high or
-              low.
-            </span>
-          </li>
-        </ul>
-
-        <h3>Marks</h3>
-        <ul className="key-list">
-          <li>
-            <Swatch full>
-              <Stake cell={0} n={1} />
-            </Swatch>
-            <span>
-              Your stake, numbered in the order you placed it. Tap it again to
-              pull it.
-            </span>
-          </li>
-          <li>
-            <Signpost />
-            <span>
-              A sign left by another player. Tap the board to read it and check
-              their record. Tapping the board does not stake the plot.
-            </span>
-          </li>
+        <h3>Assay papers</h3>
+        <ul className="key-grid">
+          <Tile
+            art={
+              <Swatch>
+                <AssayTag cell={0} lo={30} hi={50} smudged={false} />
+              </Swatch>
+            }
+            label="Clean seal: honest"
+          />
+          <Tile
+            art={
+              <Swatch>
+                <AssayTag cell={0} lo={50} hi={70} smudged />
+              </Swatch>
+            }
+            label="Smudged: forged"
+          />
         </ul>
       </>
     )}
+
+    <h3>Marks</h3>
+    <ul className="key-grid">
+      <Tile
+        art={
+          <Swatch full>
+            <Stake cell={0} n={1} />
+          </Swatch>
+        }
+        label="Your stake"
+      />
+      {!simple && <Tile art={<Signpost />} label="A player’s sign" />}
+    </ul>
   </Sheet>
 );
 
@@ -397,7 +455,9 @@ const PAGES: readonly Page[] = [
         <strong>Mother Lode</strong>, by far the richest plot on the map. Each
         finder takes at most {LODE_SHARE_CAP} gold from it, so your other two
         claims still decide the day. Its ground looks like any other plot. Tap a
-        line of the riddle to strike it off as you walk it.
+        line of the riddle to strike it off as you walk it. Some riddles end on
+        the papers: of the plots beside you, dig the one whose clean-sealed
+        assay promises most.
       </>
     ),
   },

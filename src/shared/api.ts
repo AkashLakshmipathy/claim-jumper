@@ -36,6 +36,11 @@ export type StateResponse = {
   myLode: boolean;
   /** True once this player has shared today's filed claims as a comment. */
   sharedToday: boolean;
+  /**
+   * Where this player would place if the dig closed now, and the top three so
+   * far. Only sent once claims are filed. Shares can still fall as diggers come.
+   */
+  standing: { rank: number; of: number; top: LeaderRow[] } | null;
   /** How many dug yesterday's Mother Lode, locals included. A hook for the feed. */
   yesterdayFinders: number | null;
   /** Yesterday's map, offered to new players as an instant practice dig. */
@@ -54,7 +59,8 @@ export type StateResponse = {
   claimsNeeded: number;
 };
 
-export type LeaderRow = { name: string; haul: number };
+/** One line of a leaderboard. `town` marks a named townsfolk rival, not a player. */
+export type LeaderRow = { name: string; haul: number; town?: boolean };
 
 export type Reveal = {
   type: 'reveal';
@@ -65,6 +71,8 @@ export type Reveal = {
   counts: number[];
   /** Real players that day. */
   players: number;
+  /** Everyone ranked that day: players and the named townsfolk. */
+  field: number;
   myPicks: number[] | null;
   myHaul: number | null;
   myRank: number | null;

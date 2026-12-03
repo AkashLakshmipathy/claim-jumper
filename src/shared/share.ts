@@ -35,9 +35,7 @@ export const shareText = (reveal: Reveal): string | null => {
   }
   if (!reveal.myPicks || reveal.myHaul === null) return null;
   const rank =
-    reveal.myRank !== null
-      ? ` · rank ${reveal.myRank} of ${reveal.players}`
-      : '';
+    reveal.myRank !== null ? ` · rank ${reveal.myRank} of ${reveal.field}` : '';
   const lode = reveal.myPicks.includes(reveal.map.lode);
   const rows: string[] = [];
   for (let y = 0; y < H; y++) {

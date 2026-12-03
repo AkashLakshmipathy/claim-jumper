@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { generateMap, LODE_SIZES, toPublicMap } from './map';
-import { carelessAnswer, evaluate, isRail, isRiver, validate } from './riddle';
+import {
+  besideFrom,
+  carelessAnswer,
+  evaluate,
+  isRail,
+  isRiver,
+  neighbours,
+  validate,
+} from './riddle';
 import {
   haulFor,
   localsCounts,
   LOCALS,
   LODE_SHARE_CAP,
+  rivalsOf,
   shareOf,
   validPicks,
 } from './scoring';
@@ -81,6 +90,7 @@ describe('generateMap', () => {
   it('never leaks secrets in the public map', () => {
     const pub = toPublicMap(generateMap(7));
     expect(Object.keys(pub).sort()).toEqual([
+      'assayClue',
       'day',
       'plots',
       'riddle',
@@ -191,6 +201,35 @@ describe('riddle', () => {
     }
   });
 
+  it('settles a "beside" clue by the papers, with one answer', () => {
+    let clues = 0;
+    for (const day of DAYS) {
+      const map = generateMap(day);
+      const from = besideFrom(map.steps, map.path);
+      if (from === null) continue;
+      clues++;
+      expect(map.assayClue).toBe(true);
+      const mid = (c: number) =>
+        ((map.plots[c]?.assayLo ?? 0) + (map.plots[c]?.assayHi ?? 0)) / 2;
+      const clean = neighbours(from).filter((c) => !map.plots[c]?.smudged);
+      const best = Math.max(...clean.map(mid));
+      expect(clean.filter((c) => mid(c) === best)).toEqual([map.lode]);
+    }
+    expect(clues).toBeGreaterThan(40);
+  });
+
+  it('refuses a "beside" leg anywhere but last', () => {
+    const r = evaluate(
+      [
+        { t: 'start', kind: 'chapel' },
+        { t: 'beside', dir: 'W' },
+        { t: 'walk', dir: 'S', count: 1 },
+      ],
+      land
+    );
+    expect(r).toEqual({ ok: false, reason: 'beside not last' });
+  });
+
   it('uses the new riddle forms across generated days', () => {
     const steps = DAYS.flatMap((d) => generateMap(d).steps);
     expect(steps.some((s) => s.t === 'start' && s.pick?.rel === 'side')).toBe(
@@ -248,12 +287,14 @@ describe('riddle', () => {
     for (const day of DAYS) {
       const map = generateMap(day);
       const careless = carelessAnswer(map.steps, map.terrain);
+      // A riddle that ends on the papers baits a plot beside the lode instead.
+      if (map.assayClue) continue;
       if (careless !== null && careless !== map.lode) {
         expect(map.tricks[careless]).toBe('fools');
         baited++;
       }
     }
-    expect(baited).toBeGreaterThan(50);
+    expect(baited).toBeGreaterThan(30);
   });
 
   const terrain: Terrain = {
@@ -310,6 +351,16 @@ describe('scoring', () => {
     counts[1] = 1;
     counts[2] = 5;
     expect(haulFor(gold, counts, [0, 1, 2], 24)).toBe(22);
+  });
+
+  it('fields five named townsfolk with valid picks, one always on the lode', () => {
+    for (const day of DAYS) {
+      const map = generateMap(day);
+      const rivals = rivalsOf(map);
+      expect(rivals.map((r) => r.name)).toHaveLength(5);
+      for (const r of rivals) expect(validPicks(r.picks)).toBe(true);
+      expect(rivals[0]?.picks).toContain(map.lode);
+    }
   });
 
   it('caps each finder’s share of the Mother Lode', () => {

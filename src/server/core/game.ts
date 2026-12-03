@@ -24,6 +24,7 @@ import {
   haulFor,
   headline,
   localsCounts,
+  rivalsOf,
   sheriffCatch,
   sheriffTake,
   validPicks,
@@ -333,6 +334,7 @@ export const getState = async (
 
   let crowd: number[] | null = null;
   let myGold: number[] | null = null;
+  let standing: StateResponse['standing'] = null;
   if (myPicks && day === today) {
     // The payoff for filing: what lies under your own plots, at once. Only
     // the split stays unknown until midnight.
@@ -343,6 +345,43 @@ export const getState = async (
         counts[cell] = (counts[cell] ?? 0) + 1;
     }
     crowd = myPicks.map((cell) => counts[cell] ?? 0);
+    // The race so far: every filed player's haul if the dig closed now.
+    const race = Object.entries(all)
+      .map(([id, value]) => {
+        const pick = parsePick(value);
+        return pick
+          ? {
+              id,
+              name: pick.n,
+              haul: haulFor(map.gold, counts, pick.p, map.lode),
+            }
+          : null;
+      })
+      .filter(
+        (r): r is { id: string; name: string; haul: number } => r !== null
+      )
+      .sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
+    const board = [
+      ...race,
+      ...rivalsOf(map).map((r) => ({
+        id: `town:${r.name}`,
+        name: r.name,
+        haul: haulFor(map.gold, counts, r.picks, map.lode),
+        town: true,
+      })),
+    ].sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
+    const at = user ? board.findIndex((r) => r.id === user.id) : -1;
+    standing = {
+      rank: at + 1,
+      of: board.length,
+      top: board
+        .slice(0, 3)
+        .map((r) =>
+          'town' in r
+            ? { name: r.name, haul: r.haul, town: true }
+            : { name: r.name, haul: r.haul }
+        ),
+    };
   }
 
   // A streak is only alive if the player dug today or yesterday.
@@ -365,6 +404,7 @@ export const getState = async (
     crowd,
     myGold,
     myLode: myPicks !== null && day === today && myPicks.includes(map.lode),
+    standing,
     sharedToday: user
       ? (await store.hGet(sharedFiledKey(today), user.id)) !== undefined
       : false,
@@ -434,9 +474,18 @@ const toReveal = (
   practice: boolean,
   counts: number[]
 ): Reveal => {
-  const top: LeaderRow[] = result.entries
-    .slice(0, 5)
-    .map((e) => ({ name: e.name, haul: e.haul }));
+  // The leaderboard: players and the named townsfolk, ranked together.
+  const board: LeaderRow[] = [
+    ...result.entries.map((e) => ({ name: e.name, haul: e.haul })),
+    ...rivalsOf(map).map((r) => ({
+      name: r.name,
+      haul: haulFor(map.gold, counts, r.picks, map.lode),
+      town: true,
+    })),
+  ].sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
+  const top = board.slice(0, 5);
+  const myRank =
+    mine === null ? null : 1 + board.filter((r) => r.haul > mine.haul).length;
   const winner = result.entries[0];
   // Counts about the day itself come from the day's real result, so every
   // screen (feed card, result card, news) tells the same story. A practice
@@ -452,9 +501,10 @@ const toReveal = (
     map,
     counts,
     players: result.entries.length,
+    field: board.length + (practice && mine ? 1 : 0),
     myPicks: mine?.picks ?? null,
     myHaul: mine?.haul ?? null,
-    myRank: mine?.rank ?? null,
+    myRank,
     top,
     solved: result.counts[map.lode] ?? 0,
     headline: headline(map, result.counts),

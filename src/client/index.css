@@ -1462,3 +1462,33 @@ h1 {
     min-height: 44px;
   }
 }
+
+/* The race so far, right after filing. */
+.line.standing {
+  font-size: 1rem;
+}
+
+.line.standing strong {
+  font-family: var(--display);
+  font-size: 1.2rem;
+  color: var(--red);
+}
+
+/* The Sheriff's prize, pointed at from the first session. */
+.link.teaser {
+  align-self: center;
+  min-height: 30px;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.badge-art {
+  height: min(52vw, 230px);
+  container-type: size;
+  display: flex;
+  justify-content: center;
+}
+
+.badge-steps li {
+  display: block;
+}

@@ -122,6 +122,7 @@ export const SheriffEditor = ({
           smudged: false,
         })),
         riddle: [],
+        assayClue: false,
       };
 
   const plan: Plan = {
@@ -413,12 +414,17 @@ export const SheriffEditor = ({
                       i,
                       e.target.value === 'until'
                         ? { t: 'until', dir: leg.dir, feature: 'river' }
-                        : { t: 'walk', dir: leg.dir, count: 1 }
+                        : e.target.value === 'beside'
+                          ? { t: 'beside', dir: leg.dir }
+                          : { t: 'walk', dir: leg.dir, count: 1 }
                     )
                   }
                 >
                   <option value="walk">Walk</option>
                   <option value="until">Go until</option>
+                  {i === legs.length - 1 && (
+                    <option value="beside">Dig beside, by the papers</option>
+                  )}
                 </select>
                 <select
                   aria-label={`Leg ${i + 1} direction`}
@@ -447,6 +453,8 @@ export const SheriffEditor = ({
                       </option>
                     ))}
                   </select>
+                ) : leg.t === 'beside' ? (
+                  <span className="fine">richest clean paper</span>
                 ) : (
                   <select
                     aria-label={`Leg ${i + 1} target`}

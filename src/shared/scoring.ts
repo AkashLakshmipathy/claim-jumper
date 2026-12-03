@@ -9,8 +9,6 @@ import {
 
 /** Number of computer-played prospectors ("locals") on every map. */
 export const LOCALS = 30;
-/** Locals who have worked out the riddle. */
-const OLD_TIMERS = 1;
 
 const LOOK_VALUE: readonly number[] = [3, 15, 35, 55];
 
@@ -18,9 +16,65 @@ const LOOK_VALUE: readonly number[] = [3, 15, 35, 55];
 export const apparentGold = (plot: PublicPlot): number =>
   ((LOOK_VALUE[plot.look] ?? 0) + (plot.assayLo + plot.assayHi) / 2) / 2;
 
+/** A named townsfolk rival: digs every day and sits on the leaderboard. */
+export type Rival = { name: string; picks: number[] };
+
+/**
+ * Five of the locals have names and a style of their own, so even a quiet
+ * subreddit has a race to win. Whiskers always solves the riddle; Sal solves
+ * it on some days and reads the crowd; Jo trusts any clean paper; Ned chases glitter; Tom
+ * digs where his mules stop.
+ */
+export const rivalsOf = (map: SecretMap): Rival[] => {
+  const rng = mulberry32(hashSeed(`rivals-${map.day}`));
+  const cells = Array.from({ length: PLOTS }, (_, i) => i);
+  const plot = (c: number) => map.plots[c];
+  const glitter = (c: number) => {
+    const p = plot(c);
+    return p ? apparentGold(p) : 0;
+  };
+  // A careful reader trusts clean seals, skips pale glitter, and expects a
+  // crowd wherever the ground glitters.
+  const careful = (c: number) => {
+    const p = plot(c);
+    if (!p || p.pyrite) return 0;
+    const paper = p.smudged ? 5 : (p.assayLo + p.assayHi) / 2;
+    return paper / (1 + apparentGold(p) / 15);
+  };
+  // Jo trusts any clean paper and never thinks about the crowd.
+  const papers = (c: number) => {
+    const p = plot(c);
+    return p && !p.smudged ? (p.assayLo + p.assayHi) / 2 : 0;
+  };
+  const best = (score: (c: number) => number, k: number, skip: number[] = []) =>
+    cells
+      .filter((c) => !skip.includes(c))
+      .map((c) => ({ c, s: score(c) + rng() * 0.5 }))
+      .sort((a, b) => b.s - a.s)
+      .slice(0, k)
+      .map(({ c }) => c);
+  const salSolves = rng() < 0.5;
+  return [
+    {
+      name: 'Ol’ Whiskers',
+      picks: [map.lode, ...best(glitter, 2, [map.lode])],
+    },
+    { name: 'Calamity Jo', picks: best(papers, 3) },
+    { name: 'Nugget Ned', picks: best(glitter, 3) },
+    {
+      name: 'Silent Sal',
+      picks: salSolves
+        ? [map.lode, ...best(careful, 2, [map.lode])]
+        : best(careful, 3),
+    },
+    { name: 'Two-Mule Tom', picks: best(() => rng() * 10, 3) },
+  ];
+};
+
 /**
  * Where the locals dig. They follow the evidence, so they crowd the plots
- * that look rich and fall for the same tricks a hasty player would.
+ * that look rich and fall for the same tricks a hasty player would. The
+ * named rivals are among them.
  */
 export const localsCounts = (map: SecretMap): number[] => {
   const rng = mulberry32(hashSeed(`locals-${map.day}`));
@@ -31,9 +85,11 @@ export const localsCounts = (map: SecretMap): number[] => {
     cell === map.lode ? 4 : Math.pow(apparentGold(p), 1.6) + 4
   );
 
-  for (let i = 0; i < LOCALS; i++) {
+  const rivals = rivalsOf(map);
+  for (const r of rivals)
+    for (const c of r.picks) counts[c] = (counts[c] ?? 0) + 1;
+  for (let i = 0; i < LOCALS - rivals.length; i++) {
     const chosen = new Set<number>();
-    if (i < OLD_TIMERS) chosen.add(map.lode);
     while (chosen.size < CLAIMS_PER_DAY) {
       const total = weights.reduce(
         (sum, w, cell) => (chosen.has(cell) ? sum : sum + w),

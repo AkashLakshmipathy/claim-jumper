@@ -45,7 +45,13 @@ export type Step =
     }
   | { t: 'walk'; dir: Dir; count: number }
   /** Walk until standing on the river or railway, or until the map ends. */
-  | { t: 'until'; dir: Dir; feature: Feature };
+  | { t: 'until'; dir: Dir; feature: Feature }
+  /**
+   * Last leg only: step to the neighbouring plot whose clean-sealed assay
+   * paper promises the most. `dir` is the answer, never told to the reader;
+   * the map is built so the papers point there and nowhere else.
+   */
+  | { t: 'beside'; dir: Dir };
 
 export type Trick =
   'none' | 'fools' | 'vein' | 'forgedHigh' | 'forgedLow' | 'lode';
@@ -68,6 +74,8 @@ export type PublicMap = {
   terrain: Terrain;
   plots: PublicPlot[];
   riddle: string[];
+  /** True when the riddle's last leg must be settled by reading the assays. */
+  assayClue: boolean;
 };
 
 /** The full truth. Never sent to a client while the day is open. */
