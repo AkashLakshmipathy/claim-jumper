@@ -243,30 +243,43 @@ export const AssayTag = ({
         transform={`rotate(${(cell % 3) - 1} ${x + 44} ${y + 19})`}
       />
       <text
-        x={x + 34}
+        x={x + 31}
         y={y + 26}
         textAnchor="middle"
-        fontSize="20"
+        fontSize="19"
         fontWeight="700"
         fill={INK}
       >
         {lo}&#8211;{hi}
       </text>
+      {/*
+        Two seals that differ in shape, not just shade, so they read on a phone:
+        a clean ring with a tick is honest; a smeared blot with streaks is forged.
+      */}
       {smudged ? (
-        <path
-          d={`M${x + 72} ${y + 11}q7 -4 9 3q5 6 -2 10q-3 6 -9 2q-7 -2 -4 -9q0 -5 6 -6z`}
-          fill={RED}
-          opacity="0.6"
-        />
+        <g fill={RED}>
+          <path
+            d={`M${x + 68} ${y + 9}q9 -5 12 4q7 8 -3 13q-4 8 -12 3q-9 -3 -5 -12q0 -7 8 -8z`}
+            opacity="0.75"
+          />
+          <path
+            d={`M${x + 66} ${y + 30}l18 -3M${x + 70} ${y + 34}l14 -2`}
+            stroke={RED}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            opacity="0.6"
+          />
+        </g>
       ) : (
-        <circle
-          cx={x + 76}
-          cy={y + 19}
-          r="6.5"
+        <g
           fill="none"
           stroke={RED}
-          strokeWidth="2.2"
-        />
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx={x + 76} cy={y + 19} r="9.5" strokeWidth="3" />
+          <path d={`M${x + 71.5} ${y + 19.5}l3 3l6 -7`} strokeWidth="2.8" />
+        </g>
       )}
     </g>
   );

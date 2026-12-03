@@ -2,6 +2,11 @@ import '@fontsource/rye/latin-400.css';
 import '@fontsource/im-fell-english/latin-400-italic.css';
 import './index.css';
 
+// Turn on entry animations only once frames are really being drawn.
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => document.documentElement.classList.add('motion'))
+);
+
 import {
   StrictMode,
   useCallback,
@@ -361,7 +366,7 @@ const coachTip = (
   // Kept short so every tip fits the same box and the map never jumps.
   if (picks === 0)
     return assayClue
-      ? 'This riddle ends on the papers: walk it, then tap Assays and pick the clean seal that promises most.'
+      ? 'Ends on the papers: walk it, tap Assays, then dig the neighbour whose ringed, ticked seal promises most. A red blot is forged.'
       : practice
         ? 'A warm-up on yesterday’s map. Follow the riddle and tap the plot where it ends.'
         : 'Follow the riddle across the map. Tap the plot where it ends.';
@@ -711,8 +716,11 @@ const Filed = ({
             <p className="line standing">
               <span>
                 If the dig closed now:{' '}
-                <strong>{ordinal(state.standing.rank)}</strong> of{' '}
-                {state.standing.of}
+                <strong>
+                  {state.standing.tied ? 'tied ' : ''}
+                  {ordinal(state.standing.rank)}
+                </strong>{' '}
+                of {state.standing.of}
               </span>
             </p>
             {state.standing.of > 1 && (
@@ -903,15 +911,18 @@ const RevealView = ({
               {shownHaul} gold{foundLode ? ' · Mother Lode!' : ''}
             </p>
             <Rows rows={rows} />
-            <p className="line">
-              <span>
-                {myRank === null
-                  ? 'Not ranked'
-                  : reveal.practice
-                    ? `Practice: you’d have placed ${ordinal(myRank)} of ${reveal.field}`
-                    : `Rank ${myRank} of ${reveal.field}`}
-              </span>
-            </p>
+            {myRank !== null && (
+              <p className="line standing">
+                <span>
+                  {reveal.practice ? 'You’d have placed ' : 'You placed '}
+                  <strong>
+                    {reveal.tied ? 'tied ' : ''}
+                    {ordinal(myRank)}
+                  </strong>{' '}
+                  of {reveal.field}
+                </span>
+              </p>
+            )}
             {justPractised && (
               <button className="link teaser" onClick={onBadge}>
                 &#9733; Win a real day and you draw tomorrow&rsquo;s map. See
@@ -926,21 +937,6 @@ const RevealView = ({
           <p className="fine report">{surveyReport(reveal.mySurvey)}</p>
         )}
         <p className="fine">{finderLine(reveal)}</p>
-        {top.length > 0 && !justPractised && (
-          <p className="fine podium">
-            {top.slice(0, 3).map((row, i) => (
-              <span key={row.name}>
-                {['🥇', '🥈', '🥉'][i]} {who(row)} {row.haul}
-              </span>
-            ))}
-          </p>
-        )}
-        {!justPractised && (
-          <p className="fine">
-            <strong>{titleFor(gold)}</strong> &middot; {gold} gold lifetime
-            {next ? ` · ${next.need} to ${next.name}` : ''}
-          </p>
-        )}
         {!justPractised && (
           <button
             className="link"
@@ -952,6 +948,19 @@ const RevealView = ({
         )}
         {details && (
           <div className="details">
+            {top.length > 0 && (
+              <p className="fine podium">
+                {top.slice(0, 3).map((row, i) => (
+                  <span key={row.name}>
+                    {['🥇', '🥈', '🥉'][i]} {who(row)} {row.haul}
+                  </span>
+                ))}
+              </p>
+            )}
+            <p className="fine">
+              <strong>{titleFor(gold)}</strong> &middot; {gold} gold lifetime
+              {next ? ` · ${next.need} to ${next.name}` : ''}
+            </p>
             <p className="fine">{reveal.headline}</p>
             {reveal.sheriffTake !== null && !sheriff && (
               <p className="fine">
@@ -1046,8 +1055,12 @@ export const App = () => {
   // First-dig tips. The full guide stays one tap away on the "?" button.
   const [coach, setCoach] = useState(() => !tutorialSeen());
 
-  const notify = (text: string) => {
-    // In Reddit's frame, Reddit's own toast never covers the game.
+  /**
+   * In Reddit's frame, Reddit's own toast says it, off the game page. Outside
+   * Reddit only errors get a toast: a success already shows on the card
+   * (the sign appears, Share turns to Shared), so a toast would only cover it.
+   */
+  const notify = (text: string, kind: 'done' | 'error' = 'done') => {
     if (window.parent !== window) {
       try {
         showToast(text);
@@ -1056,10 +1069,13 @@ export const App = () => {
         // Fall through to the in-page toast.
       }
     }
-    setToast(text);
+    if (kind === 'error') setToast(text);
   };
   const fail = (error: unknown) =>
-    notify(error instanceof Error ? error.message : 'Something went wrong.');
+    notify(
+      error instanceof Error ? error.message : 'Something went wrong.',
+      'error'
+    );
 
   const load = useCallback(async () => {
     try {
@@ -1180,7 +1196,7 @@ export const App = () => {
       [
         'assays',
         true,
-        'Assay papers. Tap Assays to read each plot’s gold on paper. A smudged seal is a forgery.',
+        'Assay papers. Tap Assays to read each plot’s gold on paper. A ringed seal with a tick is honest; a red blot is forged.',
       ],
       [
         'signs',

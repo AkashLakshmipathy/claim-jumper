@@ -469,3 +469,19 @@ describe('the race so far', () => {
     expect(leader.standing?.rank).toBeLessThan(state.standing?.rank ?? 0);
   });
 });
+
+describe('ties', () => {
+  it('gives equal hauls the same rank and says they are tied', async () => {
+    const store = memoryStore();
+    await fileClaim(store, ann, 3, [2, 4, 9], at(3));
+    await fileClaim(store, bob, 3, [9, 4, 2], at(3));
+    const a = await getState(store, ann, 3, at(3));
+    const b = await getState(store, bob, 3, at(3));
+    expect(a.standing?.rank).toBe(b.standing?.rank);
+    expect(a.standing?.tied).toBe(true);
+    const ra = await getReveal(store, ann, 3, at(4));
+    const rb = await getReveal(store, bob, 3, at(4));
+    expect(ra.myRank).toBe(rb.myRank);
+    expect(ra.tied).toBe(true);
+  });
+});

@@ -2,6 +2,11 @@ import '@fontsource/rye/latin-400.css';
 import '@fontsource/im-fell-english/latin-400-italic.css';
 import './index.css';
 
+// Turn on entry animations only once frames are really being drawn.
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => document.documentElement.classList.add('motion'))
+);
+
 import { requestExpandedMode } from '@devvit/web/client';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';

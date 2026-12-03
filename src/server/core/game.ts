@@ -371,9 +371,11 @@ export const getState = async (
       })),
     ].sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
     const at = user ? board.findIndex((r) => r.id === user.id) : -1;
+    const me = board[at];
     standing = {
-      rank: at + 1,
+      rank: me ? 1 + board.filter((r) => r.haul > me.haul).length : 0,
       of: board.length,
+      tied: me ? board.filter((r) => r.haul === me.haul).length > 1 : false,
       top: board
         .slice(0, 3)
         .map((r) =>
@@ -484,8 +486,14 @@ const toReveal = (
     })),
   ].sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
   const top = board.slice(0, 5);
+  // Equal hauls share a rank. In a practice dig the player is not on the
+  // board, so any equal haul there is a tie; on a real day one equal haul is
+  // the player's own.
   const myRank =
     mine === null ? null : 1 + board.filter((r) => r.haul > mine.haul).length;
+  const tied =
+    mine !== null &&
+    board.filter((r) => r.haul === mine.haul).length > (practice ? 0 : 1);
   const winner = result.entries[0];
   // Counts about the day itself come from the day's real result, so every
   // screen (feed card, result card, news) tells the same story. A practice
@@ -505,6 +513,7 @@ const toReveal = (
     myPicks: mine?.picks ?? null,
     myHaul: mine?.haul ?? null,
     myRank,
+    tied,
     top,
     solved: result.counts[map.lode] ?? 0,
     headline: headline(map, result.counts),

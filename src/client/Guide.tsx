@@ -11,6 +11,13 @@ import {
 import type { LandmarkKind } from '../shared/types';
 import { LODE_SHARE_CAP } from '../shared/scoring';
 import { generateMap, toPublicMap } from '../shared/map';
+import {
+  COUNT_NAMES,
+  DIR_NAMES,
+  EDGE_NAMES,
+  FEATURE_NAMES,
+  TURN_NAMES,
+} from '../shared/riddle';
 
 /** Fixed day for the sample drawings, so they never change. */
 const SAMPLE_DAY = 7;
@@ -299,7 +306,7 @@ export const MapKey = ({
                 <AssayTag cell={0} lo={30} hi={50} smudged={false} />
               </Swatch>
             }
-            label="Clean seal: honest"
+            label="Ringed tick: honest"
           />
           <Tile
             art={
@@ -307,11 +314,52 @@ export const MapKey = ({
                 <AssayTag cell={0} lo={50} hi={70} smudged />
               </Swatch>
             }
-            label="Smudged: forged"
+            label="Red blot: forged"
           />
         </ul>
       </>
     )}
+
+    <h3>Riddle words</h3>
+    <p className="fine">
+      Directions, features and numbers come in frontier talk. Landmarks you must
+      work out yourself.
+    </p>
+    <dl className="glossary">
+      {(['N', 'E', 'S', 'W'] as const).map((d) => (
+        <div key={d}>
+          <dt>{{ N: 'North', E: 'East', S: 'South', W: 'West' }[d]}</dt>
+          <dd>{DIR_NAMES[d].join(' · ')}</dd>
+        </div>
+      ))}
+      <div>
+        <dt>Turns</dt>
+        <dd>
+          your gun hand is your right · {TURN_NAMES.back.join(' · ')} = turn
+          around · {TURN_NAMES.same.join(' · ')} = straight on
+        </dd>
+      </div>
+      <div>
+        <dt>River</dt>
+        <dd>{FEATURE_NAMES.river.join(' · ')}</dd>
+      </div>
+      <div>
+        <dt>Railway</dt>
+        <dd>{FEATURE_NAMES.rail.join(' · ')}</dd>
+      </div>
+      <div>
+        <dt>Map edge</dt>
+        <dd>{EDGE_NAMES.join(' · ')}</dd>
+      </div>
+      {[1, 2, 3, 4].map((n) => (
+        <div key={n}>
+          <dt>
+            {n} stride{n === 1 ? '' : 's'}
+          </dt>
+          <dd>{(COUNT_NAMES[n] ?? []).join(' · ')}</dd>
+        </div>
+      ))}
+    </dl>
 
     <h3>Marks</h3>
     <ul className="key-grid">
@@ -413,8 +461,8 @@ const PAGES: readonly Page[] = [
         Switch between <strong>Ground</strong> (how much glitters) and{' '}
         <strong>Assays</strong> (the gold on paper). The Sheriff plants lies:
         fool&rsquo;s gold that glitters pale, rich veins under bare rock, forged
-        papers with a smudged seal. Tap <strong>Key</strong> any time to see
-        every mark.
+        papers with a red blot for a seal. Tap <strong>Key</strong> any time to
+        see every mark.
       </>
     ),
   },

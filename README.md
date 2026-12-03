@@ -46,8 +46,8 @@ two are your read of the land:
 - **Ground**: glitter shows gold near the surface. Pale, brassy glitter is
   fool's gold and holds nothing.
 - **Assays** (from your first real day): each plot's assay paper gives a
-  range. A clean ring seal is honest; a smudged seal is a forgery.
-- **The crowd**: thirty townsfolk ("locals") dig every day, and they chase
+  range. A ringed seal with a tick is honest; a red blot is a forgery.
+- **The crowd**: twenty townsfolk ("locals") dig every day, and they chase
   glitter. A rich plot that everyone digs pays little each; a quiet plot can
   pay more.
 
@@ -68,8 +68,8 @@ divided by its diggers, your share, your haul and your rank. The riddle's
 path is drawn across the map and the Mother Lode is marked with a star.
 
 - **The Mother Lode** holds 150 to 250 gold, but each finder takes **at most
-  40** from it, so solving the riddle is worth about one good claim. Your
-  other two picks decide the day.
+  30** from it. The riddle gets you into the race; your other two picks win
+  it.
 - **The race**: you are ranked against the other players and five named
   townsfolk who dig every day: Ol' Whiskers always solves the riddle, Silent
   Sal sometimes does, Calamity Jo trusts any clean paper, Nugget Ned chases
@@ -102,7 +102,7 @@ a one-line "NEW" hint:
 
 | When           | What appears                                                                                                                                                              |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First visit    | A **practice dig** on yesterday's map, scored at once, ground only                                                                                                        |
+| First visit    | A **practice dig** on yesterday's map, scored at once. Ground only, unless its riddle ends on the papers                                                                  |
 | First real day | **Assay papers**                                                                                                                                                          |
 | Second day     | **Signs**: after filing, plant one sign on any plot ("Struck gold here", "Sheriff's trap"…). It carries your name and your record of honest signs. Tap a board to read it |
 | Third day      | **The surveyor**: trade one claim to learn a plot's gold. Their rope reaches 40 gold; richer plots read "40 or more"                                                      |

@@ -40,7 +40,13 @@ export type StateResponse = {
    * Where this player would place if the dig closed now, and the top three so
    * far. Only sent once claims are filed. Shares can still fall as diggers come.
    */
-  standing: { rank: number; of: number; top: LeaderRow[] } | null;
+  standing: {
+    rank: number;
+    of: number;
+    /** Someone else has exactly the same haul: the rank is shared. */
+    tied: boolean;
+    top: LeaderRow[];
+  } | null;
   /** How many dug yesterday's Mother Lode, locals included. A hook for the feed. */
   yesterdayFinders: number | null;
   /** Yesterday's map, offered to new players as an instant practice dig. */
@@ -73,6 +79,8 @@ export type Reveal = {
   players: number;
   /** Everyone ranked that day: players and the named townsfolk. */
   field: number;
+  /** Someone else finished with exactly this player's haul. */
+  tied: boolean;
   myPicks: number[] | null;
   myHaul: number | null;
   myRank: number | null;

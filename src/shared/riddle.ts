@@ -307,7 +307,7 @@ const PROLOGUES: readonly string[] = [
   'Written in a widow’s bible:',
 ];
 
-const FEATURE_NAMES: Record<'river' | 'rail', readonly string[]> = {
+export const FEATURE_NAMES: Record<'river' | 'rail', readonly string[]> = {
   river: [
     'the silver road',
     'the road that raises no dust',
@@ -316,7 +316,7 @@ const FEATURE_NAMES: Record<'river' | 'rail', readonly string[]> = {
   rail: ['the iron road', 'the twin ribbons', 'the ladder laid flat'],
 };
 
-const EDGE_NAMES: readonly string[] = [
+export const EDGE_NAMES: readonly string[] = [
   'until the surveyor\u2019s ink runs out',
   'until the claim map ends',
   'to the last plot before the wilderness',
@@ -337,7 +337,7 @@ const SIDE_WORDS: Record<Dir, readonly string[]> = {
   W: ['west of', 'on the sunset bank of'],
 };
 
-const DIR_NAMES: Record<Dir, readonly string[]> = {
+export const DIR_NAMES: Record<Dir, readonly string[]> = {
   N: [
     'toward the cold star',
     'into the north wind',
@@ -368,7 +368,7 @@ const DIR_NAMES: Record<Dir, readonly string[]> = {
 const RIGHT: Record<Dir, Dir> = { N: 'E', E: 'S', S: 'W', W: 'N' };
 const LEFT: Record<Dir, Dir> = { N: 'W', W: 'S', S: 'E', E: 'N' };
 const BACK: Record<Dir, Dir> = { N: 'S', S: 'N', E: 'W', W: 'E' };
-const TURN_NAMES = {
+export const TURN_NAMES = {
   same: [
     'hold the same heading',
     'carry straight on',
@@ -399,7 +399,7 @@ const turnFrom = (rng: Rng, dir: Dir, prev: Dir | null): string | null => {
   return turn ? pick(rng, TURN_NAMES[turn]) : null;
 };
 
-const COUNT_NAMES: Record<number, readonly string[]> = {
+export const COUNT_NAMES: Record<number, readonly string[]> = {
   1: [
     'a single stride',
     'one pace and no more',

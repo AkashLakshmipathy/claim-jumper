@@ -366,7 +366,7 @@ describe('scoring', () => {
   it('caps each finder’s share of the Mother Lode', () => {
     expect(shareOf(200, 2, true)).toBe(LODE_SHARE_CAP);
     expect(shareOf(200, 2, false)).toBe(100);
-    expect(shareOf(200, 5, true)).toBe(40);
+    expect(shareOf(200, 8, true)).toBe(25);
     expect(shareOf(30, 0, false)).toBe(0);
     const gold = Array.from({ length: PLOTS }, () => 0);
     const counts = Array.from({ length: PLOTS }, () => 0);

@@ -8,7 +8,7 @@ import {
 } from './types';
 
 /** Number of computer-played prospectors ("locals") on every map. */
-export const LOCALS = 30;
+export const LOCALS = 20;
 
 const LOOK_VALUE: readonly number[] = [3, 15, 35, 55];
 
@@ -128,7 +128,7 @@ export const validPicks = (
  * The most any one finder takes from the Mother Lode. Solving the riddle is
  * worth about one good claim, so the other two picks still decide the day.
  */
-export const LODE_SHARE_CAP = 40;
+export const LODE_SHARE_CAP = 30;
 
 /**
  * One digger's whole-number share of a plot: its gold split evenly between
