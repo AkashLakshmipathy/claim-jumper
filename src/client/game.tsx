@@ -34,6 +34,7 @@ import {
 } from '../shared/types';
 import { titleFor, toNextTitle } from '../shared/titles';
 import { filedShareText, shareText } from '../shared/share';
+import { GLOSSES } from '../shared/riddle';
 import {
   fetchDesk,
   fetchReveal,
@@ -227,7 +228,49 @@ const Header = ({
  * The riddle as a note the player works through: tap a line to strike it off
  * once it is walked. An opening line such as "Found in a hat:" is a caption.
  */
-const Riddle = ({ lines, folded }: { lines: string[]; folded?: boolean }) => {
+/**
+ * A riddle line with small plain-English notes after its frontier phrases,
+ * so a first-timer can read it without opening the Key.
+ */
+const glossed = (line: string): ReactNode => {
+  const parts: ReactNode[] = [];
+  let rest = line;
+  let key = 0;
+  while (rest.length > 0) {
+    let at = -1;
+    let hit: readonly [string, string] | undefined;
+    for (const g of GLOSSES) {
+      const i = rest.indexOf(g[0]);
+      if (i >= 0 && (at < 0 || i < at)) {
+        at = i;
+        hit = g;
+      }
+    }
+    if (!hit || at < 0) {
+      parts.push(rest);
+      break;
+    }
+    parts.push(rest.slice(0, at + hit[0].length));
+    parts.push(
+      <small key={key++} className="gloss">
+        {hit[1]}
+      </small>
+    );
+    rest = rest.slice(at + hit[0].length);
+  }
+  return parts;
+};
+
+const Riddle = ({
+  lines,
+  folded,
+  gloss,
+}: {
+  lines: string[];
+  folded?: boolean;
+  /** Show plain-English notes on the frontier phrases (new players). */
+  gloss?: boolean;
+}) => {
   // On a wide screen there is room to keep the riddle in view beside the map.
   const [open, setOpen] = useState(
     () => !folded || window.matchMedia('(min-width: 760px)').matches
@@ -261,7 +304,7 @@ const Riddle = ({ lines, folded }: { lines: string[]; folded?: boolean }) => {
                     )
                   }
                 >
-                  {line}
+                  {gloss ? glossed(line) : line}
                 </button>
               </li>
             ))}
@@ -392,12 +435,17 @@ type StakingProps = {
   layers: boolean;
   /** The warm-up dig on yesterday's map. */
   practice?: boolean;
+  /** Plain-English notes on the riddle, for players still learning its words. */
+  gloss?: boolean;
   signs: readonly SignView[];
   survey: { cell: number; gold: number; atLeast: boolean } | null;
   /** Absent on the practice dig, and until a player has a few days behind them. */
   onSurvey?: ((cell: number) => void) | undefined;
   onFile: (picks: number[]) => void;
 };
+
+/** Days of play with riddle notes on, while the frontier words are new. */
+const GLOSS_DAYS = 2;
 
 /** Days of play before the surveyor and signs appear, so a first visit stays simple. */
 const SURVEY_AFTER = 2;
@@ -414,6 +462,7 @@ const Staking = ({
   need,
   layers,
   practice = false,
+  gloss = false,
   signs,
   survey,
   onSurvey,
@@ -478,7 +527,7 @@ const Staking = ({
 
   return (
     <>
-      <Riddle lines={map.riddle} />
+      <Riddle lines={map.riddle} gloss={gloss} />
       <div className="map-wrap">
         <MapView
           map={map}
@@ -948,15 +997,6 @@ const RevealView = ({
         )}
         {details && (
           <div className="details">
-            {top.length > 0 && (
-              <p className="fine podium">
-                {top.slice(0, 3).map((row, i) => (
-                  <span key={row.name}>
-                    {['🥇', '🥈', '🥉'][i]} {who(row)} {row.haul}
-                  </span>
-                ))}
-              </p>
-            )}
             <p className="fine">
               <strong>{titleFor(gold)}</strong> &middot; {gold} gold lifetime
               {next ? ` · ${next.need} to ${next.name}` : ''}
@@ -1308,6 +1348,7 @@ export const App = () => {
             // Ground only, unless the riddle itself needs the assay papers.
             layers={state.practiceMap.assayClue}
             practice
+            gloss
             coach={coach}
             onCoachDone={endCoach}
             cta="Dig"
@@ -1324,6 +1365,8 @@ export const App = () => {
                   justPractised: true,
                 });
                 endCoach();
+                // A practice riddle that ended on the papers already taught them.
+                if (state.practiceMap?.assayClue) markNewsSeen('assays');
               })
             }
           />
@@ -1351,6 +1394,7 @@ export const App = () => {
               )
             }
             layers
+            gloss={me.days < GLOSS_DAYS}
             coach={coach}
             onCoachDone={endCoach}
             cta="File claims"

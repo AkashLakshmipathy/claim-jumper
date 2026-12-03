@@ -42,13 +42,14 @@ type Props = {
 };
 
 /** Delay for a plot's part of the reveal, sweeping from the top-left corner. */
-const sweep = (cell: number): string => `${(xOf(cell) + yOf(cell)) * 70}ms`;
+const sweep = (cell: number): string => `${(xOf(cell) + yOf(cell)) * 35}ms`;
 
 const CELL = 100;
 export const INK = '#2b2118';
 const SEPIA = '#7a5c3a';
 const GOLD = '#d1920f';
-const PYRITE = '#c4a41d';
+/** Fool's gold: a paler, greener brass than gold, and drawn as little cubes. */
+const PYRITE = '#bcc04f';
 const RED = '#a3301f';
 
 const cx = (cell: number): number => xOf(cell) * CELL + CELL / 2;
@@ -191,6 +192,24 @@ export const Flecks = ({
         const y = y0 + 52 + rng() * 38;
         const r = 1.8 + rng() * (look === 3 ? 3.4 : 2.2);
         const star = look === 3 && i % 4 === 0;
+        // Pyrite grows in cubes, gold in nuggets: the shape tells them apart
+        // even where the colours are hard to see.
+        if (pyrite) {
+          const side = r * 1.9;
+          return (
+            <rect
+              key={i}
+              x={x - side / 2}
+              y={y - side / 2}
+              width={side}
+              height={side}
+              fill={color}
+              stroke={INK}
+              strokeWidth="0.6"
+              transform={`rotate(${Math.round(rng() * 40)} ${x} ${y})`}
+            />
+          );
+        }
         return star ? (
           <path
             key={i}
@@ -227,26 +246,26 @@ export const AssayTag = ({
   smudged: boolean;
 }) => {
   // The paper spans most of the plot; the range and the seal each get their own space.
-  const x = xOf(cell) * CELL + 6;
-  const y = yOf(cell) * CELL + 52;
+  const x = xOf(cell) * CELL + 2;
+  const y = yOf(cell) * CELL + 48;
   return (
     <g>
       <rect
         x={x}
         y={y}
-        width="88"
-        height="38"
+        width="96"
+        height="44"
         rx="2"
         fill="#fbf5e3"
         stroke={INK}
         strokeWidth="1.2"
-        transform={`rotate(${(cell % 3) - 1} ${x + 44} ${y + 19})`}
+        transform={`rotate(${(cell % 3) - 1} ${x + 48} ${y + 22})`}
       />
       <text
-        x={x + 31}
-        y={y + 26}
+        x={x + 36}
+        y={y + 30}
         textAnchor="middle"
-        fontSize="19"
+        fontSize="23"
         fontWeight="700"
         fill={INK}
       >
@@ -259,11 +278,11 @@ export const AssayTag = ({
       {smudged ? (
         <g fill={RED}>
           <path
-            d={`M${x + 68} ${y + 9}q9 -5 12 4q7 8 -3 13q-4 8 -12 3q-9 -3 -5 -12q0 -7 8 -8z`}
+            d={`M${x + 78} ${y + 11}q9 -5 12 4q7 8 -3 13q-4 8 -12 3q-9 -3 -5 -12q0 -7 8 -8z`}
             opacity="0.75"
           />
           <path
-            d={`M${x + 66} ${y + 30}l18 -3M${x + 70} ${y + 34}l14 -2`}
+            d={`M${x + 76} ${y + 33}l17 -3M${x + 79} ${y + 38}l13 -2`}
             stroke={RED}
             strokeWidth="2.4"
             strokeLinecap="round"
@@ -277,8 +296,8 @@ export const AssayTag = ({
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <circle cx={x + 76} cy={y + 19} r="9.5" strokeWidth="3" />
-          <path d={`M${x + 71.5} ${y + 19.5}l3 3l6 -7`} strokeWidth="2.8" />
+          <circle cx={x + 84} cy={y + 22} r="9.5" strokeWidth="3" />
+          <path d={`M${x + 79.5} ${y + 22.5}l3 3l6 -7`} strokeWidth="2.8" />
         </g>
       )}
     </g>
@@ -614,7 +633,7 @@ export const MapView = ({
           {plan.marks.map((mark) => {
             // Above the assay paper when papers are shown, below the landmark otherwise.
             const top =
-              yOf(mark.cell) * CELL + (layer === 'assay' && !bare ? 22 : 70);
+              yOf(mark.cell) * CELL + (layer === 'assay' && !bare ? 18 : 70);
             const width = Math.min(96, mark.label.length * 11 + 12);
             const left = xOf(mark.cell) * CELL + (CELL - width) / 2;
             return (

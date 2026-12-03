@@ -3,6 +3,7 @@ import { generateMap, LODE_SIZES, toPublicMap } from './map';
 import {
   besideFrom,
   carelessAnswer,
+  GLOSSES,
   evaluate,
   isRail,
   isRiver,
@@ -238,6 +239,16 @@ describe('riddle', () => {
     expect(steps.some((s) => s.t === 'until' && s.feature === 'edge')).toBe(
       true
     );
+  });
+
+  it('glosses frontier phrases but never the landmarks', () => {
+    const meaning = new Map(GLOSSES);
+    expect(meaning.get('toward the cold star')).toBe('north');
+    expect(meaning.get('the silver road')).toBe('the river');
+    expect(meaning.get('turn to your gun hand')).toBe('turn right');
+    expect(meaning.has('where the quiet folk sleep')).toBe(false);
+    // Phrases that already say what they mean are left alone.
+    expect(meaning.has('three strides')).toBe(false);
   });
 
   it('never repeats a line of verse within one riddle', () => {

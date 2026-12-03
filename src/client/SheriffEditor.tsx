@@ -318,6 +318,14 @@ export const SheriffEditor = ({
 
         {tab === 'riddle' && (
           <>
+            {built.ok && (
+              <p className="verse boxed preview">
+                <span className="fine">Players will read:</span>
+                {built.map.riddle.map((line, i) => (
+                  <span key={i}>{line}</span>
+                ))}
+              </p>
+            )}
             <div className="row">
               <label htmlFor="start">Begin at</label>
               <select
@@ -420,10 +428,12 @@ export const SheriffEditor = ({
                     )
                   }
                 >
-                  <option value="walk">Walk</option>
-                  <option value="until">Go until</option>
+                  <option value="walk">Walk a number of strides</option>
+                  <option value="until">Walk until reaching</option>
                   {i === legs.length - 1 && (
-                    <option value="beside">Dig beside, by the papers</option>
+                    <option value="beside">
+                      Last step: the neighbour with the best clean paper
+                    </option>
                   )}
                 </select>
                 <select
@@ -449,12 +459,14 @@ export const SheriffEditor = ({
                   >
                     {[1, 2, 3, 4].map((n) => (
                       <option key={n} value={n}>
-                        {n} pace{n === 1 ? '' : 's'}
+                        {n} stride{n === 1 ? '' : 's'}
                       </option>
                     ))}
                   </select>
                 ) : leg.t === 'beside' ? (
-                  <span className="fine">richest clean paper</span>
+                  <span className="fine">
+                    (the direction is the answer; players are not told it)
+                  </span>
                 ) : (
                   <select
                     aria-label={`Leg ${i + 1} target`}
@@ -507,13 +519,6 @@ export const SheriffEditor = ({
                 </button>
               )}
             </div>
-            {built.ok && (
-              <p className="verse boxed">
-                {built.map.riddle.map((line, i) => (
-                  <span key={i}>{line}</span>
-                ))}
-              </p>
-            )}
           </>
         )}
 

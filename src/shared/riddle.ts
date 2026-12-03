@@ -587,3 +587,37 @@ export const generateRiddle = (
   }
   throw new Error('could not generate a riddle for this terrain');
 };
+
+/**
+ * Plain meanings for the riddle's frontier talk: directions, turns, features,
+ * the map edge, counts and the "beside" leg. Landmark names are left out: they
+ * are the puzzle. A phrase that already says its meaning ("bear left",
+ * "three strides") is left out too. Longest phrases first, so matching never
+ * stops at a shorter phrase inside a longer one.
+ */
+export const GLOSSES: readonly (readonly [string, string])[] = (() => {
+  const out: [string, string][] = [];
+  const compass = { N: 'north', E: 'east', S: 'south', W: 'west' } as const;
+  for (const d of ['N', 'E', 'S', 'W'] as const)
+    for (const p of DIR_NAMES[d]) out.push([p, compass[d]]);
+  const turns = {
+    same: 'straight on',
+    right: 'turn right',
+    left: 'turn left',
+    back: 'turn around',
+  } as const;
+  for (const k of ['same', 'right', 'left', 'back'] as const)
+    for (const p of TURN_NAMES[k]) out.push([p, turns[k]]);
+  for (const p of FEATURE_NAMES.river) out.push([p, 'the river']);
+  for (const p of FEATURE_NAMES.rail) out.push([p, 'the railway']);
+  for (const p of EDGE_NAMES) out.push([p, 'to the map edge']);
+  for (const n of [1, 2, 3, 4])
+    for (const p of COUNT_NAMES[n] ?? [])
+      out.push([p, `${n} stride${n === 1 ? '' : 's'}`]);
+  for (const p of BESIDE_LINES)
+    out.push([p.replace(/[.:]$/, ''), 'N, S, E or W neighbour']);
+  const words = ['one', 'two', 'three', 'four', 'right', 'left', 'stride'];
+  return out
+    .filter(([p, m]) => !words.some((w) => p.includes(w) && m.includes(w)))
+    .sort((a, b) => b[0].length - a[0].length);
+})();

@@ -420,7 +420,7 @@ h1 {
 }
 
 .trail {
-  animation: walk 1s 0.3s linear both;
+  animation: walk 0.8s 0.15s linear both;
   stroke-dashoffset: 600;
 }
 
@@ -1285,7 +1285,7 @@ h1 {
 .lode-star {
   transform-box: fill-box;
   transform-origin: center;
-  animation: star 0.5s 0.7s cubic-bezier(0.3, 1.8, 0.5, 1) both;
+  animation: star 0.45s 0.4s cubic-bezier(0.3, 1.8, 0.5, 1) both;
 }
 
 /*
@@ -1543,4 +1543,29 @@ html:not(.motion) .trail {
 html:not(.motion) .shine {
   color: var(--red);
   background: none;
+}
+
+/* Plain-English notes on the riddle's frontier phrases, for new players. */
+.gloss {
+  display: inline-block;
+  margin: 0 2px 0 4px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(209, 146, 15, 0.2);
+  color: var(--red-deep);
+  font-family: var(--text);
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+/* The Sheriff sees their riddle as players will, above the controls. */
+.verse.boxed.preview {
+  border-top: none;
+  border-bottom: 1px dashed var(--rule);
+  padding: 0 0 5px;
 }

@@ -35,7 +35,8 @@ The riddle starts at a landmark and walks across the map:
   the railway ("the twin ribbons"), or at the edge of the map.
 - About one riddle in three ends **on the papers**: "Of the plots beside you,
   dig where the clean-sealed paper promises most." The walk brings you to a
-  spot, and only the assays tell you which neighbouring plot holds the lode.
+  spot, and only the assays tell you which neighbouring plot (north, south,
+  east or west; never diagonal) holds the lode.
 - Tap a line of the riddle to strike it off once you have walked it.
 
 ### 2. Stake three claims

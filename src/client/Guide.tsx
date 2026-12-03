@@ -348,6 +348,13 @@ export const MapKey = ({
         <dd>{FEATURE_NAMES.rail.join(' · ')}</dd>
       </div>
       <div>
+        <dt>Beside</dt>
+        <dd>
+          the plots touching yours to the north, south, east or west; never
+          diagonal
+        </dd>
+      </div>
+      <div>
         <dt>Map edge</dt>
         <dd>{EDGE_NAMES.join(' · ')}</dd>
       </div>
