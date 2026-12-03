@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { generateMap, LODE_SIZES, toPublicMap } from './map';
 import { carelessAnswer, evaluate, isRail, isRiver, validate } from './riddle';
-import { haulFor, localsCounts, LOCALS, validPicks } from './scoring';
+import {
+  haulFor,
+  localsCounts,
+  LOCALS,
+  LODE_SHARE_CAP,
+  shareOf,
+  validPicks,
+} from './scoring';
 import { CLAIMS_PER_DAY, PLOTS, type Step, type Terrain } from './types';
 
 const DAYS = Array.from({ length: 300 }, (_, i) => i - 5);
@@ -295,7 +302,19 @@ describe('scoring', () => {
     gold[1] = 20;
     counts[1] = 1;
     counts[2] = 5;
-    expect(haulFor(gold, counts, [0, 1, 2])).toBe(22);
+    expect(haulFor(gold, counts, [0, 1, 2], 24)).toBe(22);
+  });
+
+  it('caps each finder’s share of the Mother Lode', () => {
+    expect(shareOf(200, 2, true)).toBe(LODE_SHARE_CAP);
+    expect(shareOf(200, 2, false)).toBe(100);
+    expect(shareOf(200, 5, true)).toBe(40);
+    expect(shareOf(30, 0, false)).toBe(0);
+    const gold = Array.from({ length: PLOTS }, () => 0);
+    const counts = Array.from({ length: PLOTS }, () => 0);
+    gold[3] = 250;
+    counts[3] = 1;
+    expect(haulFor(gold, counts, [3], 3)).toBe(LODE_SHARE_CAP);
   });
 
   it('validates picks', () => {

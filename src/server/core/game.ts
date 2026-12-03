@@ -148,7 +148,7 @@ const tally = async (
       id,
       name: pick.n,
       picks: pick.p,
-      haul: haulFor(map.gold, counts, pick.p),
+      haul: haulFor(map.gold, counts, pick.p, map.lode),
     }))
     .sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
 
@@ -505,7 +505,7 @@ export const getReveal = async (
     if (picks) {
       const counts = [...result.counts];
       for (const cell of picks) counts[cell] = (counts[cell] ?? 0) + 1;
-      const haul = haulFor(map.gold, counts, picks);
+      const haul = haulFor(map.gold, counts, picks, map.lode);
       return toReveal(map, result, { picks, haul, rank: null }, true, counts);
     }
   }
@@ -652,7 +652,7 @@ export const practiceDig = async (
   const result = await closedResult(store, day, map);
   const counts = [...result.counts];
   for (const cell of picks) counts[cell] = (counts[cell] ?? 0) + 1;
-  const haul = haulFor(map.gold, counts, picks);
+  const haul = haulFor(map.gold, counts, picks, map.lode);
   if (user) {
     const stored: StoredPick = { n: user.name, p: [...picks] };
     await store.hSet(userKey(user.id), {

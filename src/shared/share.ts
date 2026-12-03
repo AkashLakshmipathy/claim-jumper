@@ -15,7 +15,7 @@ const mark = (reveal: Reveal, cell: number): string => {
   const picks = reveal.myPicks ?? [];
   if (cell === reveal.map.lode) return picks.includes(cell) ? '⭐' : '💰';
   if (!picks.includes(cell)) return '⬜';
-  return tier(haulFor(reveal.map.gold, reveal.counts, [cell]));
+  return tier(haulFor(reveal.map.gold, reveal.counts, [cell], reveal.map.lode));
 };
 
 /** Markdown comment a player can post about a closed day. Null if they did not dig. */

@@ -19,6 +19,7 @@ import type {
 } from '../shared/api';
 import { PHRASES } from '../shared/signs';
 import { LODE_MIN } from '../shared/map';
+import { LODE_SHARE_CAP, shareOf } from '../shared/scoring';
 import {
   CLAIMS_PER_DAY,
   plotLabel,
@@ -331,7 +332,7 @@ const coachTip = (picks: number, need: number, cta: string): string => {
   if (picks === 0)
     return 'Follow the riddle across the map. Tap the plot where it ends to stake your first claim.';
   if (picks === 1)
-    return 'Now two more. Gold in a plot is split between everyone who digs it, so a quiet plot can beat a glittering, crowded one.';
+    return `Now two more, and they matter: the Mother Lode pays each finder at most ${LODE_SHARE_CAP}. Gold is split between everyone who digs a plot, so a quiet plot can beat a glittering, crowded one.`;
   if (picks < need)
     return 'One more. Glitter shows gold near the surface. It can lie: pale, brassy glitter is fool’s gold.';
   return `Ready. Tap ${cta}. To move a stake, tap it again to pull it.`;
@@ -597,14 +598,14 @@ const Filed = ({ state, busy, onPlant, onYesterday, onShare }: FiledProps) => {
   const crowd = state.crowd ?? [];
   const total = gold.reduce((a, b) => a + b, 0);
   // What you would take if nobody else joined: today's best case for the split.
-  const share = picks.reduce(
-    (sum, _, i) =>
-      sum + Math.round((gold[i] ?? 0) / Math.max(1, crowd[i] ?? 1)),
-    0
-  );
   const canSign = state.me.days > SIGNS_AFTER;
   const isLode = (i: number): boolean =>
     state.myLode && (gold[i] ?? 0) >= LODE_MIN;
+  const share = picks.reduce(
+    (sum, _, i) =>
+      sum + shareOf(gold[i] ?? 0, Math.max(1, crowd[i] ?? 1), isLode(i)),
+    0
+  );
   const found = picks.map((c, i) => ({
     cell: c,
     gold: gold[i] ?? 0,
@@ -771,15 +772,18 @@ const RevealView = ({
   const rows: Row[] = (myPicks ?? []).map((c) => {
     const g = map.gold[c] ?? 0;
     const n = Math.max(1, counts[c] ?? 1);
+    const lode = c === map.lode;
+    const capped = lode && Math.round(g / n) > LODE_SHARE_CAP;
     return {
       key: `plot-${c}`,
       plot: plotLabel(c),
       main: (
         <>
           <strong>{g}</strong> gold &divide; {n} digger{n === 1 ? '' : 's'}
+          {capped ? ` · finder’s cap` : ''}
         </>
       ),
-      aside: <strong>{Math.round(g / n)}</strong>,
+      aside: <strong>{shareOf(g, n, lode)}</strong>,
       tone: c === map.lode ? 'lode' : undefined,
     };
   });

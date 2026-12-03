@@ -46,9 +46,13 @@ export const KINDS: readonly LandmarkKind[] = [
 ];
 const DIRS: readonly Dir[] = ['N', 'E', 'S', 'W'];
 
-/** Gold on the 19 honest plots. The total is the same on every map. */
+/**
+ * Gold on the 19 honest plots. The total is the same on every map. A few
+ * plots are rich enough to rival a capped share of the lode, which is what
+ * makes reading the ground and the crowd worth the effort.
+ */
 const HONEST_GOLD: readonly number[] = [
-  45, 40, 35, 30, 30, 25, 25, 20, 20, 15, 15, 10, 10, 10, 5, 5, 5, 0, 0,
+  70, 60, 50, 45, 40, 35, 30, 30, 25, 25, 20, 20, 15, 15, 10, 10, 5, 0, 0,
 ];
 
 /**

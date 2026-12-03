@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { AssayTag, Flecks, GLYPHS, INK, KIND_NAMES, Stake } from './MapView';
 import type { LandmarkKind } from '../shared/types';
+import { LODE_SHARE_CAP } from '../shared/scoring';
 
 /** Fixed day for the sample drawings, so they never change. */
 const SAMPLE_DAY = 7;
@@ -383,9 +384,10 @@ const PAGES: readonly Page[] = [
         The verse starts at a landmark and walks the map, to the river, the
         railway, or a number of strides. Some turns are told from where you
         face: &ldquo;bear left&rdquo;. Where it ends lies the{' '}
-        <strong>Mother Lode</strong>, by far the richest plot on the map. Its
-        ground looks like any other plot. Tap a line of the riddle to strike it
-        off as you walk it.
+        <strong>Mother Lode</strong>, by far the richest plot on the map. Each
+        finder takes at most {LODE_SHARE_CAP} gold from it, so your other two
+        claims still decide the day. Its ground looks like any other plot. Tap a
+        line of the riddle to strike it off as you walk it.
       </>
     ),
   },

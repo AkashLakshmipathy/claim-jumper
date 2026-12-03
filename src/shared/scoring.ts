@@ -69,20 +69,41 @@ export const validPicks = (
   picks.every((p) => Number.isInteger(p) && p >= 0 && p < PLOTS);
 
 /**
- * Gold a player takes home. Each plot pays a whole-number share, and the
- * haul is their sum, so the split shown plot by plot always adds up.
- * `counts` must already include this player on
- * each plot they picked. Gold on a plot is split evenly between its diggers.
+ * The most any one finder takes from the Mother Lode. Solving the riddle is
+ * worth about one good claim, so the other two picks still decide the day.
+ */
+export const LODE_SHARE_CAP = 40;
+
+/**
+ * One digger's whole-number share of a plot: its gold split evenly between
+ * everyone who dug it, and never more than the cap on the Mother Lode.
+ */
+export const shareOf = (
+  gold: number,
+  diggers: number,
+  lode: boolean
+): number => {
+  if (diggers <= 0) return 0;
+  const even = Math.round(gold / diggers);
+  return lode ? Math.min(even, LODE_SHARE_CAP) : even;
+};
+
+/**
+ * Gold a player takes home: the sum of their shares, so the split shown plot
+ * by plot always adds up. `counts` must already include this player on each
+ * plot they picked.
  */
 export const haulFor = (
   gold: readonly number[],
   counts: readonly number[],
-  picks: readonly number[]
+  picks: readonly number[],
+  lode: number
 ): number =>
-  picks.reduce((sum, cell) => {
-    const diggers = counts[cell] ?? 0;
-    return diggers > 0 ? sum + Math.round((gold[cell] ?? 0) / diggers) : sum;
-  }, 0);
+  picks.reduce(
+    (sum, cell) =>
+      sum + shareOf(gold[cell] ?? 0, counts[cell] ?? 0, cell === lode),
+    0
+  );
 
 /** One-line newspaper headline for a finished day. */
 export const headline = (map: SecretMap, counts: readonly number[]): string => {

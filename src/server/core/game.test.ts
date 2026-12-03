@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildFromDesign, generateMap, randomDesign } from '../../shared/map';
-import { localsCounts } from '../../shared/scoring';
+import { LODE_SHARE_CAP, localsCounts } from '../../shared/scoring';
 import {
   closeDay,
   dayOf,
@@ -187,9 +187,12 @@ describe('reveal', () => {
       (sum, c) => sum + Math.round((map.gold[c] ?? 0) / ((locals[c] ?? 0) + 2)),
       0
     );
+    // The lode pays a capped share to each finder.
     const expected =
-      Math.round((map.gold[map.lode] ?? 0) / ((locals[map.lode] ?? 0) + 1)) +
-      shared;
+      Math.min(
+        LODE_SHARE_CAP,
+        Math.round((map.gold[map.lode] ?? 0) / ((locals[map.lode] ?? 0) + 1))
+      ) + shared;
     expect(reveal.myHaul).toBe(expected);
     expect(reveal.map.lode).toBe(map.lode);
 
