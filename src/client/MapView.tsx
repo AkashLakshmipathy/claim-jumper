@@ -273,28 +273,29 @@ export const AssayTag = ({
 };
 
 export const Stake = ({ cell, n }: { cell: number; n: number }) => {
-  const x = xOf(cell) * CELL + 74;
-  const y = yOf(cell) * CELL + 10;
+  // Sized so the number stays readable when the map is about 330px wide.
+  const x = xOf(cell) * CELL + 80;
+  const y = yOf(cell) * CELL + 8;
   return (
     <g className="stake">
       <path
-        d={`M${x} ${y}v40`}
+        d={`M${x} ${y}v46`}
         stroke={INK}
         strokeWidth="3"
         strokeLinecap="round"
       />
       <path
-        d={`M${x} ${y}l-26 8l26 9z`}
+        d={`M${x} ${y}l-38 13l38 14z`}
         fill={RED}
         stroke={INK}
         strokeWidth="1.4"
         strokeLinejoin="round"
       />
       <text
-        x={x - 9}
-        y={y + 12.5}
+        x={x - 13}
+        y={y + 20}
         textAnchor="middle"
-        fontSize="11"
+        fontSize="18"
         fontWeight="700"
         fill="#fbf5e3"
       >
@@ -562,7 +563,7 @@ export const MapView = ({
                 {isLode && (
                   <path
                     className="lode-star"
-                    d={`M${x + 15} ${y + 3}l5 11l12 1l-9 8l3 12l-11 -7l-11 7l3 -12l-9 -8l12 -1z`}
+                    d={`M${x + 13} ${y + 3}l3.5 7.5l8 0.7l-6 5.5l2 8l-7.5 -4.7l-7.5 4.7l2 -8l-6 -5.5l8 -0.7z`}
                     fill={GOLD}
                     stroke={INK}
                     strokeWidth="1.6"
@@ -600,8 +601,8 @@ export const MapView = ({
           {plan.marks.map((mark) => {
             // Above the assay paper when papers are shown, below the landmark otherwise.
             const top =
-              yOf(mark.cell) * CELL + (layer === 'assay' && !bare ? 28 : 74);
-            const width = Math.min(92, mark.label.length * 8 + 12);
+              yOf(mark.cell) * CELL + (layer === 'assay' && !bare ? 22 : 70);
+            const width = Math.min(96, mark.label.length * 11 + 12);
             const left = xOf(mark.cell) * CELL + (CELL - width) / 2;
             return (
               <g key={`m${mark.cell}`}>
@@ -609,15 +610,15 @@ export const MapView = ({
                   x={left}
                   y={top}
                   width={width}
-                  height="21"
+                  height="27"
                   rx="2"
                   fill={INK}
                 />
                 <text
                   x={left + width / 2}
-                  y={top + 15}
+                  y={top + 20}
                   textAnchor="middle"
-                  fontSize="13"
+                  fontSize="18"
                   fontWeight="700"
                   fill="#fbf5e3"
                 >

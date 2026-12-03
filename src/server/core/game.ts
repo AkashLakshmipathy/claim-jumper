@@ -438,9 +438,12 @@ const toReveal = (
     .slice(0, 5)
     .map((e) => ({ name: e.name, haul: e.haul }));
   const winner = result.entries[0];
-  const finders =
-    result.entries.filter((e) => e.picks.includes(map.lode)).length +
-    (practice && mine?.picks.includes(map.lode) ? 1 : 0);
+  // Counts about the day itself come from the day's real result, so every
+  // screen (feed card, result card, news) tells the same story. A practice
+  // dig changes only the player's own split, shown in `counts`.
+  const finders = result.entries.filter((e) =>
+    e.picks.includes(map.lode)
+  ).length;
   return {
     type: 'reveal',
     finders,
@@ -453,8 +456,8 @@ const toReveal = (
     myHaul: mine?.haul ?? null,
     myRank: mine?.rank ?? null,
     top,
-    solved: counts[map.lode] ?? 0,
-    headline: headline(map, counts),
+    solved: result.counts[map.lode] ?? 0,
+    headline: headline(map, result.counts),
     sheriffTake:
       map.sheriff === DEFAULT_SHERIFF
         ? null

@@ -1,4 +1,4 @@
-import { pick, randInt, type Rng } from './rng';
+import { pick, randInt, shuffle, type Rng } from './rng';
 import {
   cellOf,
   inBounds,
@@ -414,6 +414,8 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
     river: pick(rng, FEATURE_NAMES.river),
     rail: pick(rng, FEATURE_NAMES.rail),
   };
+  // Two walks to the edge in one verse get two different phrasings.
+  const edges = shuffle(rng, EDGE_NAMES);
   for (const step of steps) {
     if (step.t === 'start') {
       const place = pick(rng, LANDMARK_NAMES[step.kind]);
@@ -445,7 +447,7 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
       prev = step.dir;
     } else if (step.feature === 'edge') {
       const turn = turnFrom(rng, step.dir, prev);
-      const edge = pick(rng, EDGE_NAMES);
+      const edge = edges.shift() ?? pick(rng, EDGE_NAMES);
       lines.push(
         turn
           ? `${cap(turn)} and keep on ${edge}.`

@@ -337,14 +337,22 @@ const evidence = (plot: PublicPlot | undefined, layers: boolean): string => {
  * One short tip at a time for a first dig, chosen by what the player has done
  * so far. Replaces a wall of rules: each tip appears when it becomes useful.
  */
-const coachTip = (picks: number, need: number, cta: string): string => {
+const coachTip = (
+  picks: number,
+  need: number,
+  cta: string,
+  practice: boolean
+): string => {
+  // Kept short so every tip fits the same box and the map never jumps.
   if (picks === 0)
-    return 'Follow the riddle across the map. Tap the plot where it ends to stake your first claim.';
+    return practice
+      ? 'A warm-up on yesterday’s map. Follow the riddle and tap the plot where it ends.'
+      : 'Follow the riddle across the map. Tap the plot where it ends.';
   if (picks === 1)
-    return `Now two more, and they matter: the Mother Lode pays each finder at most ${LODE_SHARE_CAP}. Gold is split between everyone who digs a plot, so a quiet plot can beat a glittering, crowded one.`;
+    return 'Two more. A plot’s gold is split between its diggers: a quiet plot can beat a crowded one.';
   if (picks < need)
-    return 'One more. Glitter shows gold near the surface. It can lie: pale, brassy glitter is fool’s gold.';
-  return `Ready. Tap ${cta}. To move a stake, tap it again to pull it.`;
+    return `One more. The lode pays each finder at most ${LODE_SHARE_CAP}, so this pick counts.`;
+  return `Ready. Tap ${cta}. Tap a stake again to pull it.`;
 };
 
 type StakingProps = {
@@ -460,7 +468,7 @@ const Staking = ({
 
       {coach && !surveying && (
         <p className="coach" aria-live="polite">
-          <span>{coachTip(picks.length, need, cta)}</span>
+          <span>{coachTip(picks.length, need, cta, !layers)}</span>
           <button className="link" onClick={onCoachDone}>
             No more tips
           </button>
@@ -754,9 +762,13 @@ const finderLine = (reveal: Reveal): string => {
       : reveal.finders > 0
         ? players
         : locals > 0
-          ? `no players, ${town}`
+          ? town
           : 'nobody';
-  return `Lode at ${plotLabel(reveal.map.lode)}, found by ${who}`;
+  const you =
+    reveal.practice && reveal.myPicks?.includes(reveal.map.lode)
+      ? ', and you on practice'
+      : '';
+  return `Lode at ${plotLabel(reveal.map.lode)}, found by ${who}${you}`;
 };
 
 /** One-glance result: haul, rank, and the split worked out plot by plot. */
@@ -895,7 +907,9 @@ const RevealView = ({
                     <strong>{s.truthful ? 'True' : 'A lie'}:</strong> u/{s.name}{' '}
                     wrote &ldquo;{phraseText(s.phrase)}&rdquo; on{' '}
                     {plotLabel(s.cell)}
-                    {s.dug > 0 ? ` · ${s.dug} dug there` : ''}
+                    {s.dug > 0
+                      ? ` · ${s.dug} other player${s.dug === 1 ? '' : 's'} dug it`
+                      : ''}
                   </li>
                 ))}
               </ul>
@@ -1127,17 +1141,23 @@ export const App = () => {
         ? screen.reveal.map
         : map;
   const duty = state.duty;
+  // The banner asks for a map once. After posting, a quiet link lets the Sheriff edit it.
   const showBanner =
-    duty !== null && screen.at !== 'desk' && screen.at !== 'practice';
+    duty !== null &&
+    !duty.submitted &&
+    screen.at !== 'desk' &&
+    screen.at !== 'practice';
+  const showEdit =
+    duty !== null &&
+    duty.submitted &&
+    (screen.at === 'filed' || screen.at === 'badge' || screen.at === 'stake');
 
   return (
     <main className="shell">
       {showBanner && duty && (
         <button className="badge" disabled={busy} onClick={openDesk}>
-          <span aria-hidden="true">{'★'}</span>{' '}
-          {duty.submitted
-            ? `Your map for Day ${duty.day} is posted. Tap to edit it.`
-            : `You struck richest. Tap to hide the gold for Day ${duty.day}.`}
+          <span aria-hidden="true">{'★'}</span> You struck richest. Tap to hide
+          the gold for Day {duty.day}.
         </button>
       )}
 
@@ -1197,7 +1217,7 @@ export const App = () => {
             day={state.practiceMap.day}
             sheriff={state.practiceMap.sheriff}
             streak={0}
-            tag="Practice dig"
+            tag="Practice: yesterday’s map"
             help={help}
           />
           <Staking
@@ -1430,6 +1450,12 @@ export const App = () => {
             <Markdownish text={preview.text} />
           </div>
         </Sheet>
+      )}
+
+      {showEdit && duty && (
+        <button className="link under edit" disabled={busy} onClick={openDesk}>
+          &#9733; Edit your map for Day {duty.day}
+        </button>
       )}
 
       {toast && (

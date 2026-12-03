@@ -201,6 +201,13 @@ describe('riddle', () => {
     );
   });
 
+  it('never repeats a line of verse within one riddle', () => {
+    for (const day of DAYS) {
+      const lines = generateMap(day).riddle;
+      expect(new Set(lines).size).toBe(lines.length);
+    }
+  });
+
   it('calls the river and the railway by one name each within a riddle', () => {
     const riverNames = [
       'the silver road',

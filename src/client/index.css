@@ -129,6 +129,9 @@ body,
     grid-row: 9;
     margin-bottom: 0;
   }
+  .shell > .link.edit {
+    grid-row: 10;
+  }
   .shell > .center {
     grid-column: 1 / -1;
     grid-row: 1 / -1;
@@ -460,6 +463,7 @@ h1 {
 .note {
   font-size: 0.8rem;
   line-height: 1.25;
+  min-height: calc(2 * 1.25em);
   text-align: center;
   color: var(--sepia);
 }
@@ -893,10 +897,11 @@ h1 {
   outline-offset: 2px;
 }
 
+/* Local preview only: inside Reddit, Reddit draws its own toast. */
 .toast {
   position: fixed;
   left: 50%;
-  top: 62px;
+  bottom: 72px;
   z-index: 20;
   transform: translateX(-50%);
   max-width: min(92vw, 420px);
@@ -1406,7 +1411,7 @@ h1 {
   }
 
   /* A result card needs the room more than the map does. */
-  .shell:has(.card) > .map-wrap {
+  .shell:has(.card:not(.ledger)) > .map-wrap {
     min-height: min(200px, 54vw);
   }
 
@@ -1442,9 +1447,14 @@ h1 {
     min-height: min(230px, 62vw);
   }
 
+  /* Tip and note keep a fixed height, so the map does not jump between taps. */
   .coach {
-    min-height: 0;
+    min-height: calc(2 * 1.25em + 12px);
     font-size: 0.76rem;
+  }
+
+  .note {
+    min-height: calc(2 * 1.25em);
   }
 
   .seg button,

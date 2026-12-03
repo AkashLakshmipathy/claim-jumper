@@ -2,34 +2,152 @@
 
 A daily gold-rush game for Reddit, built on Devvit Web.
 
-Stake three claims on the day's map. Gold in a plot is split between everyone
-who digs it, so the richest-looking plot is usually the worst pick. One plot
-hides the Mother Lode, and only the Sheriff's riddle points to it. Results are
-revealed the next day.
+Every day a new survey map of a frontier town appears in the subreddit.
+Somewhere under it lies the **Mother Lode**, and the only way to find it is
+the Sheriff's riddle. Everyone stakes three claims. At midnight UTC the dig
+closes and the gold in every plot is **split between everyone who dug it**,
+so the richest-looking plot is often the worst place to be. The day's
+richest prospector becomes the **Sheriff** and draws a later day's map for
+the whole community: their own riddle, their own fool's gold, their own
+forged papers.
 
-## Layout
+One play takes two or three minutes. Come back the next day for the split,
+your rank, and a new map.
+
+## How to play
+
+### 1. Read the riddle
+
+The riddle starts at a landmark and walks across the map:
+
+> _Begin at where the town comes to wish,_
+> _the one farthest from where the quiet folk sleep._
+> _Push toward the cold star until you stand on the twin ribbons._
+> _Swing to your right and go one claim's width._
+> _There the Mother Lode sleeps._
+
+- Landmarks are never named plainly. "Where the town comes to wish" is the
+  well; "where the quiet folk sleep" is the graveyard. Tap **Key** to see
+  every landmark on today's map.
+- Directions come from the sky ("the cold star" is north, "sunrise" is east)
+  or from where you face ("bear left", "double back").
+- Legs end after a number of strides, at the river ("the silver road"), at
+  the railway ("the twin ribbons"), or at the edge of the map.
+- Tap a line of the riddle to strike it off once you have walked it.
+
+### 2. Stake three claims
+
+Tap three plots on the map. One should be where the riddle ends; the other
+two are your read of the land:
+
+- **Ground**: glitter shows gold near the surface. Pale, brassy glitter is
+  fool's gold and holds nothing.
+- **Assays** (from your first real day): each plot's assay paper gives a
+  range. A clean ring seal is honest; a smudged seal is a forgery.
+- **The crowd**: thirty townsfolk ("locals") dig every day, and they chase
+  glitter. A rich plot that everyone digs pays little each; a quiet plot can
+  pay more.
+
+Tap **File claims** when your three stakes are down. To move a stake, tap it
+again or press × in the ledger.
+
+### 3. See what you struck
+
+The moment you file, the gold under your three plots is dug up and shown on
+the map, with how many people have staked each plot so far. The split itself
+waits for midnight UTC, because more diggers may still come.
+
+### 4. Come back for the split
+
+The next day's post opens on your result: each of your plots, its gold
+divided by its diggers, your share, your haul and your rank. The riddle's
+path is drawn across the map and the Mother Lode is marked with a star.
+
+- **The Mother Lode** holds 150 to 250 gold, but each finder takes **at most
+  40** from it, so solving the riddle is worth about one good claim. Your
+  other two picks decide the day.
+- **Streaks** count days in a row with filed claims.
+- **Titles** grow with lifetime gold: Tenderfoot, Prospector, Sourdough,
+  Forty-Niner, Bonanza King. Your title shows as your subreddit flair.
+
+### 5. Become the Sheriff
+
+The richest prospector of a day becomes the Sheriff and draws the map for
+two days later in the **Sheriff's desk**:
+
+1. **Land**: place three to six landmarks. Two of a kind make a harder
+   riddle.
+2. **Riddle**: choose where it starts and its legs. The game checks that the
+   riddle has exactly one answer and writes it in verse.
+3. **Gold**: hide two fool's gold plots, a buried vein, and two forged
+   assays.
+
+On their day the Sheriff cannot dig. They earn a bounty for every claim
+their traps catch, plus a bonus if no player solves their riddle, and their
+streak carries on. If the Sheriff does not draw a map, the game draws one.
+
+### Unlocks
+
+The first visit is kept simple, and new tools arrive one per day, each with
+a one-line "NEW" hint:
+
+| When           | What appears                                                                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First visit    | A **practice dig** on yesterday's map, scored at once, ground only                                                                                                        |
+| First real day | **Assay papers**                                                                                                                                                          |
+| Second day     | **Signs**: after filing, plant one sign on any plot ("Struck gold here", "Sheriff's trap"…). It carries your name and your record of honest signs. Tap a board to read it |
+| Third day      | **The surveyor**: trade one claim to learn a plot's gold. Their rope reaches 40 gold; richer plots read "40 or more"                                                      |
+
+## Reddit features
+
+- **A new post every day** at 00:00 UTC, titled with a line of that day's
+  riddle. Old posts show how your dig went that day, then lead into today's
+  map.
+- **Feed card**: the inline post shows today's map, a riddle teaser, and
+  either your filed claims, your streak, or how many found yesterday's lode.
+- **Pinned results comment** on each closed day's post: where the lode lay,
+  who found it, the top three, the next Sheriff, and a link to today's map.
+- **Flair**: every player gets their title and lifetime gold, or a Sheriff
+  star.
+- **Share to comments**: after filing, post a spoiler-free line ("⛏ ⭐ 🟨 ⬛
+  Struck the Mother Lode"); after the split, post an emoji grid of your day.
+  Every comment is shown as a preview first and posted only when you press
+  **Post comment**.
+- **Player-made content**: Sheriff maps and signs come from the community.
+
+## For developers
+
+### Layout
 
 - `src/shared`: game rules, used by both sides. Map generator (`map.ts`),
-  riddle engine (`riddle.ts`), scoring and the computer-played "locals"
-  (`scoring.ts`).
+  riddle engine (`riddle.ts`), scoring and the computer-played locals
+  (`scoring.ts`), share texts (`share.ts`), titles (`titles.ts`).
 - `src/server`: Hono server. `core/game.ts` holds all game logic against a
-  small storage interface. `core/post.ts` and `routes/` connect it to Reddit.
-- `src/client`: React client. `splash.tsx` is the inline post view, `game.tsx`
-  is the expanded game, `MapView.tsx` draws the survey map.
+  small storage interface. `core/post.ts` and `routes/` connect it to Reddit:
+  daily post, flair, results comment, comments posted as the player.
+- `src/client`: React client. `splash.tsx` is the inline feed card,
+  `game.tsx` is the expanded game, `MapView.tsx` draws the survey map,
+  `SheriffEditor.tsx` is the Sheriff's desk, `Guide.tsx` holds the help and
+  the map key.
 - `tools/local-server.ts`: local stand-in for the Devvit server.
 
-## Commands
+### Commands
 
 - `npm test`: unit tests.
 - `npm run test:types`: type check.
+- `npm run lint`: lint.
 - `npm run build`: production build.
-- `npm run local:api` and `npm run local:web`: local preview without Reddit.
-  Open `http://localhost:5180/game.html`. `POST /dev/advance` moves the clock
-  forward one day.
+- `npm run local:api` and `npm run local:web`: play locally without Reddit at
+  `http://localhost:5180/game.html` (feed card: `splash.html`). Dev routes:
+  `POST /dev/advance` moves the clock forward one day, `POST /dev/crown`
+  makes you yesterday's winner, `POST /dev/reset` clears all data.
 - `npm run login`, then `npm run dev`: playtest on Reddit.
-- `npm run deploy`: upload a new version. `npm run launch`: publish for review.
+- `npm run deploy`: upload a new version.
+- `npm run launch`: publish for review. **Do not run this during the
+  hackathon**: entries must stay unpublished.
 
-## Days
+### Days
 
 Day 1 starts at `LAUNCH_MS` in `src/server/core/game.ts`. Days roll over at
-00:00 UTC. The scheduler in `devvit.json` creates each day's post.
+00:00 UTC. The scheduler in `devvit.json` creates each day's post; a
+subreddit menu item, "Claim Jumper: post today's map", creates it by hand.
