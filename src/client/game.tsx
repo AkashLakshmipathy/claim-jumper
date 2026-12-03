@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createRoot } from 'react-dom/client';
+import { showToast } from '@devvit/web/client';
 import type {
   DeskResponse,
   Reveal,
@@ -84,6 +85,29 @@ const Markdownish = ({ text }: { text: string }) => (
     })}
   </>
 );
+
+const NEWS_KEY = 'claim-jumper:news-seen';
+
+/** Which "NEW" hints this device has already shown through a whole dig. */
+const newsSeen = (key: string): boolean => {
+  try {
+    return (localStorage.getItem(NEWS_KEY) ?? '').split(',').includes(key);
+  } catch {
+    return false;
+  }
+};
+
+const markNewsSeen = (key: string): void => {
+  try {
+    const seen = (localStorage.getItem(NEWS_KEY) ?? '')
+      .split(',')
+      .filter(Boolean);
+    if (!seen.includes(key))
+      localStorage.setItem(NEWS_KEY, [...seen, key].join(','));
+  } catch {
+    // Storage blocked: the hint shows again, which is harmless.
+  }
+};
 
 const REVEAL_KEY = 'claim-jumper:seen-reveal';
 
@@ -403,15 +427,11 @@ const Staking = ({
           onPull: () => setPicked(picks.filter((p) => p !== cell)),
         };
   });
-  if (survey) {
-    rows.push({
-      key: 'survey',
-      plot: plotLabel(survey.cell),
-      main: survey.atLeast
-        ? `surveyed: ${survey.gold} gold or more`
-        : `surveyed: ${survey.gold} gold`,
-    });
-  }
+  const surveyLine = survey
+    ? survey.atLeast
+      ? `Surveyor’s report: ${survey.gold} gold or more under ${plotLabel(survey.cell)}. The rope ran out.`
+      : `Surveyor’s report: ${survey.gold} gold under ${plotLabel(survey.cell)}.`
+    : null;
 
   const blocked = last !== null && full && !picks.includes(last);
 
@@ -462,28 +482,12 @@ const Staking = ({
               today instead of {need}.
             </span>
           )}
-          <span className="row center">
-            {last !== null && onSurvey && (
-              <button
-                className="link"
-                disabled={busy}
-                onClick={() => {
-                  onSurvey(last);
-                  setSurveying(false);
-                }}
-              >
-                Yes, survey {plotLabel(last)}
-              </button>
-            )}
-            <button className="link" onClick={() => setSurveying(false)}>
-              Cancel
-            </button>
-          </span>
         </div>
       ) : (
         <p className="note" aria-live="polite">
+          {surveyLine && <span className="report">{surveyLine}</span>}
           {last === null ? (
-            !coach && <span>{hint}</span>
+            !coach && !surveyLine && <span>{hint}</span>
           ) : blocked ? (
             <span>
               {need} stakes are down. Pull one with &times; to move it.
@@ -500,33 +504,62 @@ const Staking = ({
       )}
 
       <footer className="controls">
-        {layers && (
-          <div
-            className="seg"
-            role="group"
-            aria-label="Evidence shown on the map"
-          >
+        {surveying ? (
+          // While surveying, the footer holds the survey's own two buttons.
+          <>
             <button
-              aria-pressed={layer === 'ground'}
-              onClick={() => setLayer('ground')}
+              className="cta ghost"
+              onClick={() => {
+                setSurveying(false);
+                setLast(null);
+              }}
             >
-              Ground
+              Cancel
             </button>
             <button
-              aria-pressed={layer === 'assay'}
-              onClick={() => setLayer('assay')}
+              className="cta"
+              disabled={busy || last === null || !onSurvey}
+              onClick={() => {
+                if (last === null || !onSurvey) return;
+                onSurvey(last);
+                setSurveying(false);
+                setLast(null);
+              }}
             >
-              Assays
+              {last === null ? 'Pick a plot' : `Survey ${plotLabel(last)}`}
             </button>
-          </div>
+          </>
+        ) : (
+          <>
+            {layers && (
+              <div
+                className="seg"
+                role="group"
+                aria-label="Evidence shown on the map"
+              >
+                <button
+                  aria-pressed={layer === 'ground'}
+                  onClick={() => setLayer('ground')}
+                >
+                  Ground
+                </button>
+                <button
+                  aria-pressed={layer === 'assay'}
+                  onClick={() => setLayer('assay')}
+                >
+                  Assays
+                </button>
+              </div>
+            )}
+            <button
+              className={full ? 'cta ready' : 'cta'}
+              disabled={!full || busy}
+              onClick={() => onFile(picks)}
+            >
+              {full ? cta : `Stake ${need - picks.length} more`}
+            </button>
+          </>
         )}
-        <button
-          className={full ? 'cta ready' : 'cta'}
-          disabled={!full || busy}
-          onClick={() => onFile(picks)}
-        >
-          {full ? cta : `Stake ${need - picks.length} more`}
-        </button>
       </footer>
       {onSurvey && !survey && !surveying && (
         <button
@@ -910,8 +943,20 @@ export const App = () => {
   // First-dig tips. The full guide stays one tap away on the "?" button.
   const [coach, setCoach] = useState(() => !tutorialSeen());
 
+  const notify = (text: string) => {
+    // In Reddit's frame, Reddit's own toast never covers the game.
+    if (window.parent !== window) {
+      try {
+        showToast(text);
+        return;
+      } catch {
+        // Fall through to the in-page toast.
+      }
+    }
+    setToast(text);
+  };
   const fail = (error: unknown) =>
-    setToast(error instanceof Error ? error.message : 'Something went wrong.');
+    notify(error instanceof Error ? error.message : 'Something went wrong.');
 
   const load = useCallback(async () => {
     try {
@@ -1021,15 +1066,27 @@ export const App = () => {
     markTutorialSeen();
     setCoach(false);
   };
-  // Each new idea arrives alone, on the day it first matters.
-  const news =
-    me.days === 0
-      ? 'Assay papers. Tap Assays to read each plot’s gold on paper. A smudged seal is a forgery.'
-      : me.days === SIGNS_AFTER
-        ? 'Signs from other players. Tap a board to read it. They may lie.'
-        : me.days === SURVEY_AFTER
-          ? 'The surveyor. Trade one claim to learn a plot’s gold: see the link below.'
-          : null;
+  // Each new idea arrives alone, the first day it is really there to use.
+  const fresh = (
+    [
+      [
+        'assays',
+        true,
+        'Assay papers. Tap Assays to read each plot’s gold on paper. A smudged seal is a forgery.',
+      ],
+      [
+        'signs',
+        me.days >= SIGNS_AFTER && state.signs.length > 0,
+        'Signs from other players. Tap a board to read it. They may lie.',
+      ],
+      [
+        'surveyor',
+        me.days >= SURVEY_AFTER && !state.mySurvey,
+        'The surveyor. Trade one claim to learn a plot’s gold: see the link below.',
+      ],
+    ] as const
+  ).find(([key, present]) => present && !newsSeen(key));
+  const news = fresh ? fresh[2] : null;
   const shownMap =
     screen.at === 'practice' && state.practiceMap
       ? state.practiceMap
@@ -1061,7 +1118,7 @@ export const App = () => {
           onPosted={(day) => {
             setState({ ...state, duty: { day, submitted: true } });
             setScreen(screen.back);
-            setToast(`Posted. Day ${day} is yours.`);
+            notify(`Posted. Day ${day} is yours.`);
           }}
         />
       )}
@@ -1184,6 +1241,7 @@ export const App = () => {
               run(async () => {
                 await postClaim(picks);
                 endCoach();
+                if (fresh) markNewsSeen(fresh[0]);
                 // Refetch so the filed screen shows the crowd already on these plots.
                 setState(await fetchState());
                 setScreen({ at: 'filed' });
@@ -1218,7 +1276,7 @@ export const App = () => {
               void run(async () => {
                 const res = await postSign(cell, phrase);
                 setState({ ...state, signs: [...state.signs, res.sign] });
-                setToast('Sign planted.');
+                notify('Sign planted.');
               })
             }
           />
@@ -1233,8 +1291,8 @@ export const App = () => {
             streak={me.streak}
             tag={
               screen.reveal.practice
-                ? 'Practice dig · results'
-                : `Day ${screen.reveal.day} · results`
+                ? 'Practice results'
+                : `Day ${screen.reveal.day} results`
             }
             help={help}
           />
@@ -1320,7 +1378,7 @@ export const App = () => {
                   void run(async () => {
                     await preview.post();
                     setPreview(null);
-                    setToast('Posted to the comments.');
+                    notify('Posted to the comments.');
                   })
                 }
               >

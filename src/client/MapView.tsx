@@ -536,26 +536,29 @@ export const MapView = ({
                   textAnchor="middle"
                   fontSize={isLode ? 40 : 34}
                   fontWeight="700"
-                  fill={gold === 0 ? '#8a7a66' : INK}
+                  fill={gold === 0 || count === 0 ? '#8a7a66' : INK}
+                  opacity={count === 0 ? 0.6 : 1}
                   stroke="#efe3c8"
                   strokeWidth="6"
                   paintOrder="stroke"
                 >
                   {gold}
                 </text>
-                <text
-                  x={x + 50}
-                  y={y + 91}
-                  textAnchor="middle"
-                  fontSize="23"
-                  fontWeight="700"
-                  fill={SEPIA}
-                  stroke="#efe3c8"
-                  strokeWidth="5"
-                  paintOrder="stroke"
-                >
-                  {`÷${count}`}
-                </text>
+                {count > 0 && (
+                  <text
+                    x={x + 50}
+                    y={y + 91}
+                    textAnchor="middle"
+                    fontSize="23"
+                    fontWeight="700"
+                    fill={SEPIA}
+                    stroke="#efe3c8"
+                    strokeWidth="5"
+                    paintOrder="stroke"
+                  >
+                    {`÷${count}`}
+                  </text>
+                )}
                 {isLode && (
                   <path
                     className="lode-star"

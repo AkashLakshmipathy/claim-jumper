@@ -414,7 +414,7 @@ const PAGES: readonly Page[] = [
         midnight UTC the dig closes and the gold is split: you see how many dug
         each plot, and your haul. The{' '}
         <strong>richest prospector becomes Sheriff</strong>, and hides the gold
-        for a later day. First, try a practice dig on yesterday&rsquo;s map.
+        for a later day.
       </>
     ),
   },

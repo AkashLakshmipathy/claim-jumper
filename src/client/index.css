@@ -200,10 +200,14 @@ h1 {
   color: var(--sepia);
 }
 
+/* Up to two lines, never cut mid-word. */
 .bar .sub {
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
 }
 
 .streak strong {
@@ -467,6 +471,14 @@ h1 {
 
 .note.ask {
   color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note .report {
+  color: var(--ink);
+  font-style: italic;
 }
 
 .note.good {
@@ -479,6 +491,7 @@ h1 {
 
 .note .row.center {
   display: flex;
+  gap: 8px;
 }
 
 .note .new-tag {
@@ -1269,11 +1282,12 @@ h1 {
   animation: star 0.5s 0.7s cubic-bezier(0.3, 1.8, 0.5, 1) both;
 }
 
-/* Gold under your own plots, dug up one by one. */
+/*
+ * Gold under your own plots, dug up one by one. A fade only: scaling an SVG
+ * group from zero can leave it unpainted in some browsers until a resize.
+ */
 .dig {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: dig 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) both;
+  animation: fade 0.35s ease-out both;
 }
 
 .pop {
@@ -1317,13 +1331,6 @@ h1 {
   from {
     opacity: 0;
     transform: scale(0.2) rotate(-90deg);
-  }
-}
-
-@keyframes dig {
-  from {
-    opacity: 0;
-    transform: scaleY(0.1);
   }
 }
 
