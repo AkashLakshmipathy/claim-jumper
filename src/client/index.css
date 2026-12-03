@@ -323,6 +323,10 @@ h1 {
   display: block;
 }
 
+.verse span.nowrap {
+  display: inline;
+}
+
 .verse li button {
   display: block;
   width: 100%;
@@ -956,10 +960,12 @@ h1 {
   color: var(--card);
 }
 
+/*
+ * On a phone the desk's form grows and the page scrolls under the pinned
+ * Post button: a scroll box inside a scroll box hid the riddle's legs.
+ */
 .panel {
   padding: 6px 8px;
-  max-height: 34dvh;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1008,6 +1014,7 @@ h1 {
   background: var(--paper);
   padding: 4px 6px;
   min-height: 32px;
+  max-width: 100%;
   font: inherit;
 }
 
@@ -1592,4 +1599,47 @@ html:not(.motion) .shine {
 .controls:has(.seg > :nth-child(3)) .cta {
   min-width: 0;
   padding: 0 8px;
+}
+
+/* The riddle's head: fold it, and switch the plain-word notes on or off. */
+.riddle-top {
+  display: flex;
+  align-items: center;
+}
+
+.riddle-top .riddle-head {
+  flex: 1;
+  min-width: 0;
+}
+
+.notes-switch {
+  flex: none;
+  margin: 3px 6px 0 0;
+  padding: 1px 7px;
+  border: 1px solid var(--sepia);
+  border-radius: 10px;
+  font-size: 0.66rem;
+  color: var(--sepia);
+  background: none;
+  cursor: pointer;
+}
+
+.notes-switch[aria-pressed='true'] {
+  background: var(--sepia);
+  color: var(--card);
+}
+
+.notes-switch:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 2px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.field-note {
+  margin-top: -3px;
+  font-size: 0.72rem;
+  color: var(--sepia);
 }

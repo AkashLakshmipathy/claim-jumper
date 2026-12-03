@@ -9,6 +9,7 @@ import {
   type LandmarkKind,
   type StartPick,
   type Step,
+  type Target,
   type Terrain,
 } from './types';
 
@@ -35,6 +36,14 @@ export const isRiver = (terrain: Terrain, cell: number): boolean =>
 
 export const isRail = (terrain: Terrain, cell: number): boolean =>
   terrain.railY === yOf(cell);
+
+/** Whether an "until" leg standing on `cell` has arrived. The edge is handled apart. */
+const arrived = (terrain: Terrain, cell: number, target: Target): boolean =>
+  target === 'river'
+    ? isRiver(terrain, cell)
+    : target === 'rail'
+      ? isRail(terrain, cell)
+      : terrain.landmarks.some((l) => l.cell === cell && l.kind === target);
 
 /** Which side of the railway or river a cell lies on, or null if on it. */
 export const sideOf = (
@@ -130,12 +139,8 @@ export const evaluate = (
     } else {
       // "Go until you stand on the river" means nothing to someone already on
       // it: they would walk one stride and stop, which no reader can guess.
-      const here = cellOf(x, y);
-      const onIt =
-        step.feature === 'river'
-          ? isRiver(terrain, here)
-          : isRail(terrain, here);
-      if (onIt) return { ok: false, reason: 'starts on feature' };
+      if (arrived(terrain, cellOf(x, y), step.feature))
+        return { ok: false, reason: 'starts on feature' };
       let found = false;
       while (!found) {
         x += dx;
@@ -143,10 +148,7 @@ export const evaluate = (
         if (!inBounds(x, y)) return { ok: false, reason: 'never reached' };
         const cell = cellOf(x, y);
         path.push(cell);
-        found =
-          step.feature === 'river'
-            ? isRiver(terrain, cell)
-            : isRail(terrain, cell);
+        found = arrived(terrain, cell, step.feature);
       }
     }
   }
@@ -305,6 +307,12 @@ const PROLOGUES: readonly string[] = [
   'Burned into a tobacco tin:',
   'Pinned to the Sheriff’s door:',
   'Written in a widow’s bible:',
+  'Scratched on the back of a wanted poster:',
+  'Sung by a drunk at closing time:',
+  'Folded inside a pocket watch:',
+  'Read off a gravestone with no name:',
+  'Traded for a mule in Tombstone:',
+  'Left in the collection plate:',
 ];
 
 export const FEATURE_NAMES: Record<'river' | 'rail', readonly string[]> = {
@@ -312,8 +320,16 @@ export const FEATURE_NAMES: Record<'river' | 'rail', readonly string[]> = {
     'the silver road',
     'the road that raises no dust',
     'the water that will not wait',
+    'the snake that never sleeps',
+    'the cold road to the sea',
   ],
-  rail: ['the iron road', 'the twin ribbons', 'the ladder laid flat'],
+  rail: [
+    'the iron road',
+    'the twin ribbons',
+    'the ladder laid flat',
+    'the long road of sleepers',
+    'where the iron horse runs',
+  ],
 };
 
 export const EDGE_NAMES: readonly string[] = [
@@ -486,24 +502,53 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
       );
       prev = step.dir;
     } else {
-      const feature = names[step.feature];
+      const target = step.feature;
+      // A landmark is named in riddle-talk too: one more thing to work out.
+      const place =
+        target === 'river' || target === 'rail'
+          ? names[target]
+          : pick(rng, LANDMARK_NAMES[target]);
+      const until =
+        target === 'river' || target === 'rail'
+          ? pick(rng, [
+              'until you stand on',
+              'till your boots find',
+              'until you reach',
+            ])
+          : pick(rng, [
+              'until you reach',
+              'till you come to',
+              'until you find',
+            ]);
       const turn = turnFrom(rng, step.dir, prev);
       lines.push(
         turn
-          ? `${cap(turn)} and ${pick(rng, ['keep on', 'press on', 'ride on'])} until you stand on ${feature}.`
-          : `${cap(pick(rng, ['keep', 'press on', 'ride', 'push']))} ${pick(rng, DIR_NAMES[step.dir])} until you stand on ${feature}.`
+          ? `${cap(turn)} and ${pick(rng, ['keep on', 'press on', 'ride on'])} ${until} ${place}.`
+          : `${cap(pick(rng, ['keep', 'press on', 'ride', 'push']))} ${pick(rng, DIR_NAMES[step.dir])} ${until} ${place}.`
       );
       prev = step.dir;
     }
   }
+  // After a papers leg the walker is not yet where they dig, so no line
+  // that says the lode is underfoot.
+  const papers = steps[steps.length - 1]?.t === 'beside';
   lines.push(
-    pick(rng, [
-      'There the Mother Lode sleeps.',
-      'Dig where you stand.',
-      'Under your boots lies the Mother Lode.',
-      'Sink your shovel there and get rich.',
-      'Stake it before the claim jumpers do.',
-    ])
+    pick(
+      rng,
+      [
+        'There the Mother Lode sleeps.',
+        'Dig where you stand.',
+        'Under your boots lies the Mother Lode.',
+        'Sink your shovel there and get rich.',
+        'Stake it before the claim jumpers do.',
+        'Dig, and tell nobody.',
+        'That is where the Mother Lode lies.',
+        'Mark it, and keep your mouth shut.',
+      ].filter(
+        (line) =>
+          !papers || !(line.startsWith('Dig where') || line.startsWith('Under'))
+      )
+    )
   );
   return lines;
 };
@@ -512,19 +557,45 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
 // Generation, used when no Sheriff has written the day's riddle.
 // ---------------------------------------------------------------------------
 
-const randomMove = (rng: Rng): Step => {
+const randomMove = (rng: Rng, terrain: Terrain): Step => {
   const dir = pick(rng, DIRS);
   const roll = rng();
   if (roll < 0.12) return { t: 'until', dir, feature: 'edge' };
-  if (roll < 0.5) {
+  if (roll < 0.25) {
+    const kinds = [...new Set(terrain.landmarks.map((l) => l.kind))];
+    return { t: 'until', dir, feature: pick(rng, kinds) };
+  }
+  if (roll < 0.55) {
     // Only directions that can ever reach the feature make sense.
     const feature: Feature =
       dir === 'N' || dir === 'S'
-        ? pick(rng, ['rail', 'river'] as const)
+        ? pick(rng, ['rail', 'rail', 'river'] as const)
         : 'river';
     return { t: 'until', dir, feature };
   }
   return { t: 'walk', dir, count: randInt(rng, 1, 4) };
+};
+
+/** What a riddle's legs stop at, for telling one day's riddle from the next. */
+export type Theme = 'river' | 'rail' | 'edge' | 'landmark';
+
+export const themeOf = (step: Step): Theme | null =>
+  step.t !== 'until'
+    ? null
+    : step.feature === 'river' ||
+        step.feature === 'rail' ||
+        step.feature === 'edge'
+      ? step.feature
+      : 'landmark';
+
+/** What a day asks of its riddle, so days differ from each other. */
+export type RiddleWish = {
+  /** A leg that stops at this. */
+  theme?: Theme;
+  /** End on the assay papers, or never. */
+  beside?: boolean;
+  /** Fewest legs after the start, the papers leg included. */
+  minMoves?: number;
 };
 
 const randomStart = (rng: Rng, terrain: Terrain): Step => {
@@ -561,21 +632,29 @@ export type GeneratedRiddle = { steps: Step[]; cell: number; path: number[] };
 export const generateRiddle = (
   rng: Rng,
   terrain: Terrain,
-  allowed: (cell: number) => boolean
+  allowed: (cell: number) => boolean,
+  wish: RiddleWish = {}
 ): GeneratedRiddle => {
   const hasTwins = terrain.landmarks.some(
     (l) => cellsOf(terrain, l.kind).length > 1
   );
-  for (let attempt = 0; attempt < 4000; attempt++) {
-    const strict = attempt < 2500;
+  for (let attempt = 0; attempt < 12000; attempt++) {
+    const strict = attempt < 8000;
+    // The day's wish holds for most attempts, then gives way so a hard
+    // terrain still gets a riddle.
+    const wished = attempt < 10000;
     const steps: Step[] = [randomStart(rng, terrain)];
-    const besideLeg = rng() < 0.35;
-    const moves = randInt(rng, 2, 4) - (besideLeg ? 1 : 0);
-    for (let i = 0; i < moves; i++) steps.push(randomMove(rng));
+    const besideLeg =
+      wished && wish.beside !== undefined ? wish.beside : rng() < 0.35;
+    const least = wished ? (wish.minMoves ?? 2) : 2;
+    const moves = randInt(rng, least, 4) - (besideLeg ? 1 : 0);
+    for (let i = 0; i < moves; i++) steps.push(randomMove(rng, terrain));
     if (besideLeg) steps.push({ t: 'beside', dir: pick(rng, DIRS) });
 
     const result = validate(steps, terrain);
     if (!result.ok || !allowed(result.cell)) continue;
+    if (wished && wish.theme && !steps.some((s) => themeOf(s) === wish.theme))
+      continue;
     if (strict) {
       const first = steps[0];
       const usesTwin =

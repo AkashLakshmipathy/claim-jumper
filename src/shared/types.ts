@@ -37,6 +37,9 @@ export type StartPick =
 
 export type Feature = 'river' | 'rail' | 'edge';
 
+/** Where an "until" leg stops: the river, the railway, the map's edge, or a landmark. */
+export type Target = Feature | LandmarkKind;
+
 export type Step =
   | {
       t: 'start';
@@ -44,8 +47,11 @@ export type Step =
       pick?: StartPick;
     }
   | { t: 'walk'; dir: Dir; count: number }
-  /** Walk until standing on the river or railway, or until the map ends. */
-  | { t: 'until'; dir: Dir; feature: Feature }
+  /**
+   * Walk until standing on the river, the railway or a landmark of that kind,
+   * or until the map ends.
+   */
+  | { t: 'until'; dir: Dir; feature: Target }
   /**
    * Last leg only: step to the neighbouring plot whose clean-sealed assay
    * paper promises the most. `dir` is the answer, never told to the reader;

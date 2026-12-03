@@ -335,11 +335,20 @@ export const randomDesign = (day: number): Design => {
   const terrain: Terrain = { ...land, landmarks };
   const taken = new Set(landmarks.map((l) => l.cell));
 
+  // Each day asks something different of its riddle, so no two days in a
+  // row walk the same way: the leg's stop rotates, the papers end one day
+  // in three, and most riddles take three legs or more.
+  const themes = ['river', 'landmark', 'rail', 'edge'] as const;
   const riddle = generateRiddle(
     rng,
     terrain,
     (cell) =>
-      !taken.has(cell) && !isRiver(terrain, cell) && !isRail(terrain, cell)
+      !taken.has(cell) && !isRiver(terrain, cell) && !isRail(terrain, cell),
+    {
+      theme: themes[day % themes.length] ?? 'river',
+      beside: day % 3 === 0,
+      minMoves: day % 5 === 0 ? 2 : 3,
+    }
   );
 
   const used = new Set<number>([riddle.cell]);
@@ -465,7 +474,7 @@ const parseStep = (raw: unknown): Step | null => {
           ? 'rail'
           : f === 'edge'
             ? 'edge'
-            : null;
+            : asKind(f);
     return feature ? { t: 'until', dir, feature } : null;
   }
   return null;

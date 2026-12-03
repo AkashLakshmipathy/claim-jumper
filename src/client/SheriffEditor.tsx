@@ -479,13 +479,20 @@ export const SheriffEditor = ({
                             ? 'rail'
                             : e.target.value === 'edge'
                               ? 'edge'
-                              : 'river',
+                              : e.target.value === 'river'
+                                ? 'river'
+                                : kindOf(e.target.value),
                       })
                     }
                   >
                     <option value="river">the river</option>
                     <option value="rail">the railway</option>
                     <option value="edge">the map&rsquo;s edge</option>
+                    {placedKinds.map((k) => (
+                      <option key={k} value={k}>
+                        the {KIND_NAMES[k].toLowerCase()}
+                      </option>
+                    ))}
                   </select>
                 )}
                 <button

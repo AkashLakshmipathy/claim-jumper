@@ -332,7 +332,8 @@ describe('sheriff', () => {
       store,
       bob,
       5,
-      [...design.fools, 24 === design.forgedHigh ? 23 : 24],
+      // Every pick a trap, and none the lode: the bounty and the unsolved bonus.
+      [...design.fools, design.forgedHigh],
       at(5)
     );
     const before = (await getState(store, ann, 5, at(5))).me;

@@ -11,6 +11,7 @@ import {
   StrictMode,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -251,12 +252,17 @@ const glossed = (line: string): ReactNode => {
       break;
     }
     parts.push(rest.slice(0, at + hit[0].length));
-    parts.push(
-      <small key={key++} className="gloss">
-        {hit[1]}
-      </small>
-    );
     rest = rest.slice(at + hit[0].length);
+    // Punctuation right after a note stays with it, so a line never wraps
+    // to leave a lone full stop.
+    const stop = /^[.,;:!?]+/.exec(rest)?.[0] ?? '';
+    rest = rest.slice(stop.length);
+    parts.push(
+      <span key={key++} className="nowrap">
+        <small className="gloss">{hit[1]}</small>
+        {stop}
+      </span>
+    );
   }
   return parts;
 };
@@ -264,30 +270,46 @@ const glossed = (line: string): ReactNode => {
 const Riddle = ({
   lines,
   folded,
-  gloss,
+  notes,
 }: {
   lines: string[];
   folded?: boolean;
-  /** Show plain-English notes on the frontier phrases (new players). */
-  gloss?: boolean;
+  /**
+   * Plain-English notes on the frontier phrases, behind a switch: 'on' to
+   * start with them shown (the practice dig), 'off' to leave the riddle
+   * its bite. Absent: no switch.
+   */
+  notes?: 'on' | 'off';
 }) => {
   // On a wide screen there is room to keep the riddle in view beside the map.
   const [open, setOpen] = useState(
     () => !folded || window.matchMedia('(min-width: 760px)').matches
   );
   const [walked, setWalked] = useState<number[]>([]);
+  const [gloss, setGloss] = useState(notes === 'on');
   const intro = lines[0]?.endsWith(':') ? lines[0] : null;
   const verse = intro ? lines.slice(1) : lines;
   return (
     <section className="riddle">
-      <button
-        className="riddle-head"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-      >
-        <span>The riddle</span>
-        <span>{open ? 'tap a line to strike it off' : 'show'}</span>
-      </button>
+      <div className="riddle-top">
+        <button
+          className="riddle-head"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+        >
+          <span>The riddle</span>
+          <span>{open ? 'tap a line to strike it off' : 'show'}</span>
+        </button>
+        {open && notes && (
+          <button
+            className="notes-switch"
+            aria-pressed={gloss}
+            onClick={() => setGloss(!gloss)}
+          >
+            Plain words
+          </button>
+        )}
+      </div>
       {open && (
         <>
           {intro && <p className="riddle-intro">{intro}</p>}
@@ -314,6 +336,13 @@ const Riddle = ({
     </section>
   );
 };
+
+/** Who a rank is counted against, so "of 14" one day and "of 6" the next makes sense. */
+const FieldNote = ({ players, town }: { players: number; town: number }) => (
+  <p className="fine field-note">
+    {players} player{players === 1 ? '' : 's'} and {town} named townsfolk
+  </p>
+);
 
 /** One line of the claim ledger: a numbered slot for one of the day's claims. */
 type Row = {
@@ -396,7 +425,8 @@ const evidence = (
 ): string => {
   if (!plot) return '';
   const look = LOOK_WORDS[plot.look] ?? 'unknown ground';
-  const camp = tents === undefined ? '' : ` · ${CAMP_WORDS[tents] ?? 'quiet'}`;
+  const camp =
+    tents === undefined ? '' : ` · ${CAMP_WORDS[tents] ?? 'no tents'}`;
   return `${layers ? `${look} · assay ${plot.assayLo}–${plot.assayHi}` : look}${camp}`;
 };
 
@@ -419,7 +449,7 @@ const coachTip = (
         ? 'A warm-up on yesterday’s map. Follow the riddle and tap the plot where it ends.'
         : 'Follow the riddle across the map. Tap the plot where it ends.';
   if (picks === 1)
-    return 'Two more. Gold is split between diggers: tap Crowd to see the town’s tents, and pick a quiet plot.';
+    return 'Two more. Gold is split between diggers: tap Crowd to see the town’s tents, and pick a plot with few.';
   if (picks < need)
     return `One more. The lode pays each finder at most ${LODE_SHARE_CAP}, so this pick counts.`;
   return `Ready. Tap ${cta}. Tap a stake again to pull it.`;
@@ -440,17 +470,16 @@ type StakingProps = {
   layers: boolean;
   /** The warm-up dig on yesterday's map. */
   practice?: boolean;
-  /** Plain-English notes on the riddle, for players still learning its words. */
+  /** Start with plain-English notes on the riddle shown: the practice dig. */
   gloss?: boolean;
+  /** Players who have filed today. Absent on the practice dig. */
+  filers?: number;
   signs: readonly SignView[];
   survey: { cell: number; gold: number; atLeast: boolean } | null;
   /** Absent on the practice dig, and until a player has a few days behind them. */
   onSurvey?: ((cell: number) => void) | undefined;
   onFile: (picks: number[]) => void;
 };
-
-/** Days of play with riddle notes on, while the frontier words are new. */
-const GLOSS_DAYS = 2;
 
 /** Days of play before the surveyor and signs appear, so a first visit stays simple. */
 const SURVEY_AFTER = 2;
@@ -468,6 +497,7 @@ const Staking = ({
   layers,
   practice = false,
   gloss = false,
+  filers,
   signs,
   survey,
   onSurvey,
@@ -532,7 +562,7 @@ const Staking = ({
 
   return (
     <>
-      <Riddle lines={map.riddle} gloss={gloss} />
+      <Riddle lines={map.riddle} notes={gloss ? 'on' : 'off'} />
       <div className="map-wrap">
         <MapView
           map={map}
@@ -558,7 +588,10 @@ const Staking = ({
 
       <section className="card ledger" aria-label="Your claims">
         <p className="card-head">
-          <span>Your claims</span>
+          <span>
+            Your claims
+            {filers !== undefined && ` · ${filers} filed today`}
+          </span>
           <span>
             {picks.length} of {need} staked
           </span>
@@ -584,7 +617,17 @@ const Staking = ({
         <p className="note" aria-live="polite">
           {surveyLine && <span className="report">{surveyLine}</span>}
           {last === null ? (
-            !coach && !surveyLine && <span>{hint}</span>
+            layer === 'crowd' ? (
+              <span>
+                Tents are the townsfolk’s.{' '}
+                {filers === undefined
+                  ? 'Players'
+                  : `${filers} player${filers === 1 ? ' has' : 's have'} filed today; they`}{' '}
+                and riddle solvers pitch none, and show up at the split.
+              </span>
+            ) : (
+              !coach && !surveyLine && <span>{hint}</span>
+            )
           ) : blocked ? (
             <span>
               {need} stakes are down. Pull one with &times; to move it.
@@ -710,6 +753,12 @@ const Filed = ({
 }: FiledProps) => {
   const [cell, setCell] = useState<number | null>(null);
   const [phrase, setPhrase] = useState(0);
+  const chipsRef = useRef<HTMLDivElement>(null);
+  // The sign choices open under the map: bring them clear of the buttons.
+  useEffect(() => {
+    if (cell !== null)
+      chipsRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [cell]);
   const mine = state.signs.find((s) => s.mine);
   const picks = state.myPicks ?? [];
   const gold = state.myGold ?? [];
@@ -729,22 +778,37 @@ const Filed = ({
     gold: gold[i] ?? 0,
     lode: isLode(i),
   }));
-  const rows: Row[] = picks.map((c, i) => ({
-    key: `plot-${c}`,
-    plot: plotLabel(c),
-    main: (
-      <>
-        <strong>{gold[i] ?? 0}</strong> gold
-        {isLode(i) ? ' · the Mother Lode' : ''}
-      </>
-    ),
-    aside: (
-      <span className="muted">
-        {(crowd[i] ?? 1) === 1 ? 'only you' : `÷ ${crowd[i] ?? 1} so far`}
-      </span>
-    ),
-    tone: isLode(i) ? 'lode' : undefined,
-  }));
+  // The split as it stands, worked out in the open: gold, divided by
+  // everyone on the plot so far, is your share. The cap shows where it bites.
+  const rows: Row[] = picks.map((c, i) => {
+    const g = gold[i] ?? 0;
+    const n = Math.max(1, crowd[i] ?? 1);
+    const lode = isLode(i);
+    const capped = lode && Math.round(g / n) > LODE_SHARE_CAP;
+    return {
+      key: `plot-${c}`,
+      plot: plotLabel(c),
+      main: (
+        <>
+          <strong>{g}</strong> gold{' '}
+          {n === 1 ? (
+            <span className="muted">· only you</span>
+          ) : (
+            <>
+              &divide; {n} <span className="muted">so far</span>
+            </>
+          )}
+          {capped
+            ? ` · finder’s cap ${LODE_SHARE_CAP}`
+            : lode
+              ? ' · Mother Lode'
+              : ''}
+        </>
+      ),
+      aside: <strong>{shareOf(g, n, lode)}</strong>,
+      tone: lode ? 'lode' : undefined,
+    };
+  });
 
   return (
     <>
@@ -791,6 +855,10 @@ const Filed = ({
                 of {state.standing.of}
               </span>
             </p>
+            <FieldNote
+              players={state.players}
+              town={state.standing.of - state.players}
+            />
             {state.standing.of > 1 && (
               <p className="fine podium">
                 {state.standing.top.map((row, i) => (
@@ -825,7 +893,7 @@ const Filed = ({
             </p>
           ) : (
             <>
-              <div className="chips">
+              <div className="chips" ref={chipsRef}>
                 {PHRASES.map((p, i) => (
                   <button
                     key={p.text}
@@ -990,6 +1058,12 @@ const RevealView = ({
                   of {reveal.field}
                 </span>
               </p>
+            )}
+            {myRank !== null && (
+              <FieldNote
+                players={reveal.players + (reveal.practice ? 1 : 0)}
+                town={reveal.field - reveal.players - (reveal.practice ? 1 : 0)}
+              />
             )}
             {justPractised && (
               <button className="link teaser" onClick={onBadge}>
@@ -1413,11 +1487,11 @@ export const App = () => {
                   {news}
                 </>
               ) : (
-                `Crowded plots pay little. ${countdown(state.msLeft)} left today.`
+                `${state.players === 0 ? 'Nobody has' : state.players === 1 ? '1 prospector has' : `${state.players} prospectors have`} filed today. Crowded plots pay little. ${countdown(state.msLeft)} left.`
               )
             }
             layers
-            gloss={me.days < GLOSS_DAYS}
+            filers={state.players}
             coach={coach}
             onCoachDone={endCoach}
             cta="File claims"

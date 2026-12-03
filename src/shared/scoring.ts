@@ -117,10 +117,10 @@ export const localsCounts = (map: SecretMap): number[] => {
 
 /** Words for 0 to 3 tents, for the ledger and screen readers. */
 export const CAMP_WORDS: readonly string[] = [
-  'quiet',
+  'no tents',
   'one tent',
-  'busy',
-  'crowded',
+  'two tents',
+  'three tents',
 ];
 
 /** Townsfolk on a plot needed for one, two or three tents on the crowd layer. */

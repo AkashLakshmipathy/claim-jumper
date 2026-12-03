@@ -32,12 +32,19 @@ The riddle starts at a landmark and walks across the map:
 - Directions come from the sky ("the cold star" is north, "sunrise" is east)
   or from where you face ("bear left", "double back").
 - Legs end after a number of strides, at the river ("the silver road"), at
-  the railway ("the twin ribbons"), or at the edge of the map.
-- About one riddle in three ends **on the papers**: "Of the plots beside you,
+  the railway ("the twin ribbons"), at a landmark ("until you reach where
+  the bell keeps the hours"), or at the edge of the map.
+- Each day asks something different of its riddle: the river one day, a
+  landmark the next, then the railway, then the edge.
+- One day in three, the riddle ends **on the papers**: "Of the plots beside you,
   dig where the clean-sealed paper promises most." The walk brings you to a
   spot, and only the assays tell you which neighbouring plot (north, south,
   east or west; never diagonal) holds the lode.
 - Tap a line of the riddle to strike it off once you have walked it.
+- Stuck on the frontier talk? Tap **Plain words** above the riddle for a
+  short note after each direction, count and feature ("north", "the river",
+  "3 strides"). The practice dig starts with them on; real days start with
+  them off. Landmarks are never translated.
 
 ### 2. Stake three claims
 
@@ -49,11 +56,12 @@ two are your read of the land:
 - **Assays** (from your first real day): each plot's assay paper gives a
   range. A ringed seal with a tick is honest; a red blot is a forgery.
 - **Crowd**: twenty townsfolk ("locals") dig every day, and they chase
-  glitter. Tap **Crowd** to see their tents: none on a quiet plot, up to three
-  on a rush. A rich plot that everyone digs pays little each; a quiet plot can
-  pay more. Riddle solvers dig by night and pitch no tent, so the tents never
-  give the Mother Lode away. Other players' claims are not shown until you
-  file.
+  glitter. Tap **Crowd** to see their tents: none where one or no townsfolk dig,
+  up to three on a rush. A rich plot that everyone digs pays little each; a
+  plot with few tents can pay more. Tents show the townsfolk only: riddle
+  solvers dig by night and pitch none, so the tents never give the Mother
+  Lode away, and other players' claims are shown only after you file. The
+  game tells you how many players have filed so far.
 
 Tap **File claims** when your three stakes are down. To move a stake, tap it
 again or press × in the ledger.
@@ -61,8 +69,10 @@ again or press × in the ledger.
 ### 3. See what you struck
 
 The moment you file, the gold under your three plots is dug up and shown on
-the map, with how many people have staked each plot so far, and where you
-would place if the dig closed now. The split itself waits for midnight UTC,
+the map. Each plot in the ledger reads as a sum: its gold, divided by
+everyone on it so far, is your share, with the finder's cap of 30 on the
+Mother Lode. Below it is where you would place if the dig closed now, and
+who you are ranked against (players and the five named townsfolk). The split itself waits for midnight UTC,
 because more diggers may still come.
 
 ### 4. Come back for the split

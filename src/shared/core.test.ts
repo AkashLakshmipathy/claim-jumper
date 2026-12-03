@@ -8,6 +8,7 @@ import {
   isRail,
   isRiver,
   neighbours,
+  themeOf,
   validate,
 } from './riddle';
 import {
@@ -198,7 +199,11 @@ describe('riddle', () => {
         const on =
           step.feature === 'river'
             ? isRiver(terrain, before.cell)
-            : isRail(terrain, before.cell);
+            : step.feature === 'rail'
+              ? isRail(terrain, before.cell)
+              : terrain.landmarks.some(
+                  (l) => l.cell === before.cell && l.kind === step.feature
+                );
         expect(on).toBe(false);
       });
     }
@@ -432,5 +437,62 @@ describe('camps', () => {
       expect(Math.max(...camps)).toBeGreaterThanOrEqual(2);
     }
     expect(quietLode).toBeGreaterThan(100);
+  });
+});
+
+describe('riddle variety', () => {
+  it('walks a different way from one day to the next', () => {
+    const shape = (day: number): string => {
+      const { steps } = generateMap(day);
+      const stops = steps
+        .map((s) => themeOf(s))
+        .filter((t) => t !== null)
+        .sort();
+      return [...new Set(stops), steps.at(-1)?.t === 'beside' ? 'B' : ''].join(
+        '+'
+      );
+    };
+    let repeats = 0;
+    let landmarks = 0;
+    let papers = 0;
+    for (let day = 2; day <= 121; day++) {
+      if (shape(day) === shape(day - 1)) repeats++;
+      if (shape(day).includes('landmark')) landmarks++;
+      if (shape(day).endsWith('B')) papers++;
+    }
+    expect(repeats).toBeLessThan(12);
+    expect(landmarks).toBeGreaterThan(20);
+    expect(papers).toBeGreaterThan(25);
+    expect(papers).toBeLessThan(60);
+  });
+
+  it('walks to a landmark and stops on the first one in line', () => {
+    const land: Terrain = {
+      riverX: [4, 4, 4, 4, 4],
+      railY: 4,
+      landmarks: [
+        { kind: 'well', cell: 0 },
+        { kind: 'mine', cell: 2 },
+        { kind: 'saloon', cell: 3 },
+      ],
+    };
+    const r = evaluate(
+      [
+        { t: 'start', kind: 'well' },
+        { t: 'until', dir: 'E', feature: 'mine' },
+        { t: 'walk', dir: 'S', count: 1 },
+      ],
+      land
+    );
+    expect(r.ok && r.cell).toBe(7);
+    // Already standing on one: the leg means nothing.
+    const onIt = evaluate(
+      [
+        { t: 'start', kind: 'mine' },
+        { t: 'until', dir: 'E', feature: 'mine' },
+      ],
+      land
+    );
+    expect(onIt.ok).toBe(false);
   });
 });

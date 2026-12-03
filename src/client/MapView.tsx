@@ -793,7 +793,7 @@ export const MapView = ({
               role="button"
               tabIndex={0}
               aria-pressed={staked}
-              aria-label={`Plot ${plotLabel(cell)}${plot ? `, assay ${plot.assayLo} to ${plot.assayHi}` : ''}${map.camps ? `, ${CAMP_WORDS[map.camps[cell] ?? 0] ?? 'quiet'}` : ''}${staked ? ', staked' : ''}`}
+              aria-label={`Plot ${plotLabel(cell)}${plot ? `, assay ${plot.assayLo} to ${plot.assayHi}` : ''}${map.camps ? `, ${CAMP_WORDS[map.camps[cell] ?? 0] ?? 'no tents'}` : ''}${staked ? ', staked' : ''}`}
               onClick={() => onTap(cell)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
