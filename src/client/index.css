@@ -476,7 +476,8 @@ h1 {
   gap: 6px;
 }
 
-.note .report {
+.note .report,
+.card .report {
   color: var(--ink);
   font-style: italic;
 }
@@ -1395,6 +1396,24 @@ h1 {
 
 /* Short phones: every block gives up a little so the map keeps its size. */
 @media (max-height: 700px) and (max-width: 759px) {
+  /* The header stays put when the page scrolls. */
+  .bar {
+    position: sticky;
+    top: -6px;
+    z-index: 3;
+    padding-top: 6px;
+    background: var(--paper-deep);
+  }
+
+  /* A result card needs the room more than the map does. */
+  .shell:has(.card) > .map-wrap {
+    min-height: min(200px, 54vw);
+  }
+
+  .card .podium {
+    display: none;
+  }
+
   .shell {
     gap: 5px;
     padding-top: 6px;

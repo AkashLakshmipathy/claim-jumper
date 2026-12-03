@@ -477,6 +477,7 @@ const toReveal = (
     ),
     shared: false,
     mySheriff: null,
+    mySurvey: null,
   };
 };
 
@@ -521,8 +522,10 @@ export const getReveal = async (
       ...sheriffCatch(map, picks),
     };
   }
+  const mySurvey = await surveyOf(store, user, day, map);
   return {
     ...toReveal(map, result, mine, false, result.counts),
+    mySurvey,
     shared,
     mySheriff,
   };

@@ -83,6 +83,8 @@ export type Reveal = {
   shared: boolean;
   /** Set when the viewer was this day's Sheriff: what their map earned. */
   mySheriff: { bounty: number; caught: number; solvers: number } | null;
+  /** What this player's surveyor reported that day, if they sent one. */
+  mySurvey: { cell: number; gold: number; atLeast: boolean } | null;
 };
 
 export type ShareResponse = { type: 'share'; day: number };

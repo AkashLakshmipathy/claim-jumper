@@ -318,6 +318,15 @@ const useCountUp = (target: number, delay = 450, ms = 700): number => {
   return value;
 };
 
+const surveyReport = (survey: {
+  cell: number;
+  gold: number;
+  atLeast: boolean;
+}): string =>
+  survey.atLeast
+    ? `Surveyor’s report: ${survey.gold} gold or more under ${plotLabel(survey.cell)}. The rope ran out.`
+    : `Surveyor’s report: ${survey.gold} gold under ${plotLabel(survey.cell)}.`;
+
 const evidence = (plot: PublicPlot | undefined, layers: boolean): string => {
   if (!plot) return '';
   const look = LOOK_WORDS[plot.look] ?? 'unknown ground';
@@ -409,7 +418,9 @@ const Staking = ({
           },
         ],
       }
-    : undefined;
+    : surveying && last !== null
+      ? { path: [], lode: null, marks: [{ cell: last, label: 'SURVEY?' }] }
+      : undefined;
 
   const rows: Row[] = Array.from({ length: need }, (_, i): Row => {
     const cell = picks[i];
@@ -428,11 +439,7 @@ const Staking = ({
           onPull: () => setPicked(picks.filter((p) => p !== cell)),
         };
   });
-  const surveyLine = survey
-    ? survey.atLeast
-      ? `Surveyor’s report: ${survey.gold} gold or more under ${plotLabel(survey.cell)}. The rope ran out.`
-      : `Surveyor’s report: ${survey.gold} gold under ${plotLabel(survey.cell)}.`
-    : null;
+  const surveyLine = survey ? surveyReport(survey) : null;
 
   const blocked = last !== null && full && !picks.includes(last);
 
@@ -658,6 +665,9 @@ const Filed = ({ state, busy, onPlant, onYesterday, onShare }: FiledProps) => {
             : 'No Mother Lode under these three. The riddle’s trail is drawn at midnight.'}
         </p>
         <Rows rows={rows} />
+        {state.mySurvey && (
+          <p className="fine report">{surveyReport(state.mySurvey)}</p>
+        )}
         <p className="fine">
           Your share so far: <strong>{share} gold</strong>. More diggers may
           join before the split at midnight UTC, in {countdown(state.msLeft)}.
@@ -727,6 +737,8 @@ type RevealProps = {
   gold: number;
   /** Whether this player has met signs yet. Unseen signs are not reported. */
   showSigns: boolean;
+  /** Straight after the practice dig: keep the card about the dig alone. */
+  justPractised: boolean;
   busy: boolean;
   onShare: () => void;
 };
@@ -753,6 +765,7 @@ const RevealView = ({
   action,
   gold,
   showSigns,
+  justPractised,
   busy,
   onShare,
 }: RevealProps) => {
@@ -831,8 +844,11 @@ const RevealView = ({
         ) : (
           <p className="big">You sat this one out</p>
         )}
+        {reveal.mySurvey && (
+          <p className="fine report">{surveyReport(reveal.mySurvey)}</p>
+        )}
         <p className="fine">{finderLine(reveal)}</p>
-        {top.length > 0 && !reveal.practice && (
+        {top.length > 0 && !justPractised && (
           <p className="fine podium">
             {top.slice(0, 3).map((row, i) => (
               <span key={row.name}>
@@ -841,13 +857,13 @@ const RevealView = ({
             ))}
           </p>
         )}
-        {!reveal.practice && (
+        {!justPractised && (
           <p className="fine">
             <strong>{titleFor(gold)}</strong> &middot; {gold} gold lifetime
             {next ? ` · ${next.need} to ${next.name}` : ''}
           </p>
         )}
-        {!reveal.practice && (
+        {!justPractised && (
           <button
             className="link"
             aria-expanded={details}
@@ -931,6 +947,8 @@ type Screen =
       at: 'reveal';
       reveal: Reveal;
       next: 'stake' | 'filed' | 'badge' | 'live';
+      /** True right after the practice dig itself, not when revisiting that day. */
+      justPractised?: boolean;
     };
 
 export const App = () => {
@@ -938,6 +956,7 @@ export const App = () => {
   const [screen, setScreen] = useState<Screen>({ at: 'loading' });
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [newsShown, setNewsShown] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'tutorial' | 'key' | null>(null);
   // A comment is only posted after the player has read it.
   const [preview, setPreview] = useState<{
@@ -1011,6 +1030,11 @@ export const App = () => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
+
+  // A NEW hint counts as seen the first day it is on screen.
+  useEffect(() => {
+    if (newsShown) markNewsSeen(newsShown);
+  }, [newsShown]);
 
   useEffect(() => {
     if (!toast) return;
@@ -1089,8 +1113,13 @@ export const App = () => {
         'The surveyor. Trade one claim to learn a plot’s gold: see the link below.',
       ],
     ] as const
-  ).find(([key, present]) => present && !newsSeen(key));
+  ).find(
+    // Seen means seen on an earlier visit: the hint on screen now stays put.
+    ([key, present]) => present && (!newsSeen(key) || key === newsShown)
+  );
   const news = fresh ? fresh[2] : null;
+  const freshKey = screen.at === 'stake' && fresh ? fresh[0] : null;
+  if (freshKey !== newsShown && freshKey !== null) setNewsShown(freshKey);
   const shownMap =
     screen.at === 'practice' && state.practiceMap
       ? state.practiceMap
@@ -1188,6 +1217,7 @@ export const App = () => {
                   at: 'reveal',
                   reveal: await postPractice(picks),
                   next: 'stake',
+                  justPractised: true,
                 });
                 endCoach();
               })
@@ -1229,6 +1259,8 @@ export const App = () => {
                 ? (cell) =>
                     void run(async () => {
                       const res = await postSurvey(cell);
+                      // Used once is learned: no need for the hint again.
+                      markNewsSeen('surveyor');
                       setState({
                         ...state,
                         mySurvey: {
@@ -1245,7 +1277,6 @@ export const App = () => {
               run(async () => {
                 await postClaim(picks);
                 endCoach();
-                if (fresh) markNewsSeen(fresh[0]);
                 // Refetch so the filed screen shows the crowd already on these plots.
                 setState(await fetchState());
                 setScreen({ at: 'filed' });
@@ -1294,7 +1325,7 @@ export const App = () => {
             sheriff={screen.reveal.map.sheriff}
             streak={me.streak}
             tag={
-              screen.reveal.practice
+              screen.justPractised
                 ? 'Practice results'
                 : `Day ${screen.reveal.day} results`
             }
@@ -1302,6 +1333,7 @@ export const App = () => {
           />
           <RevealView
             reveal={screen.reveal}
+            justPractised={screen.justPractised ?? false}
             gold={me.lifetime}
             showSigns={me.days > SIGNS_AFTER}
             busy={busy}

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AssayTag, Flecks, GLYPHS, INK, KIND_NAMES, Stake } from './MapView';
 import type { LandmarkKind } from '../shared/types';
 import { LODE_SHARE_CAP } from '../shared/scoring';
@@ -100,25 +100,35 @@ export const Sheet = ({
   onClose: () => void;
   children: ReactNode;
   foot?: ReactNode;
-}) => (
-  <div
-    className="sheet-back"
-    role="dialog"
-    aria-modal="true"
-    aria-label={title}
-  >
-    <section className="sheet">
-      <header className="sheet-head">
-        <h2>{title}</h2>
-        <button className="sheet-x" onClick={onClose} aria-label="Close">
-          &times;
-        </button>
-      </header>
-      <div className="sheet-body">{children}</div>
-      {foot && <footer className="sheet-foot">{foot}</footer>}
-    </section>
-  </div>
-);
+}) => {
+  // Escape closes the sheet, as on any dialog.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="sheet-back"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <section className="sheet">
+        <header className="sheet-head">
+          <h2>{title}</h2>
+          <button className="sheet-x" onClick={onClose} aria-label="Close">
+            &times;
+          </button>
+        </header>
+        <div className="sheet-body">{children}</div>
+        {foot && <footer className="sheet-foot">{foot}</footer>}
+      </section>
+    </div>
+  );
+};
 
 /** The legend: every mark the map can carry, drawn exactly as the map draws it. */
 export const MapKey = ({
