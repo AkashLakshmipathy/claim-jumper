@@ -10,14 +10,28 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { buildApi } from '../src/server/core/apiRoutes';
-import { dayOf, fileClaim, getReveal, plantSign } from '../src/server/core/game';
+import {
+  dayOf,
+  fileClaim,
+  getReveal,
+  plantSign,
+} from '../src/server/core/game';
 import { PHRASES } from '../src/shared/signs';
 import { memoryStore, type Store } from '../src/server/core/store';
 import { hashSeed, mulberry32, shuffle } from '../src/shared/rng';
 import { PLOTS } from '../src/shared/types';
 
 const DAY_MS = 86_400_000;
-const NAMES = ['dusty_pan', 'ol_whiskers', 'nugget_ned', 'calamity_j', 'silt_sifter', 'two_mule_tom', 'assay_annie', 'creekwalker'];
+const NAMES = [
+  'dusty_pan',
+  'rusty_spur',
+  'gulch_gus',
+  'sagebrush_sue',
+  'silt_sifter',
+  'panhandle_pete',
+  'assay_annie',
+  'creekwalker',
+];
 
 let store: Store = memoryStore();
 let offset = 0;
@@ -34,9 +48,14 @@ const seedDay = async (day: number): Promise<void> => {
     await fileClaim(store, user, day, picks, at).catch(() => undefined);
     // Half of them plant a sign, true or not.
     if (rng() < 0.5) {
-      await plantSign(store, user, day, Math.floor(rng() * PLOTS), Math.floor(rng() * PHRASES.length), at).catch(
-        () => undefined
-      );
+      await plantSign(
+        store,
+        user,
+        day,
+        Math.floor(rng() * PLOTS),
+        Math.floor(rng() * PHRASES.length),
+        at
+      ).catch(() => undefined);
     }
   }
 };
@@ -73,8 +92,15 @@ app.post('/dev/crown', async (c) => {
   const day = dayOf(now()) - 1;
   const reveal = await getReveal(store, null, day, now());
   const key = `day:${day}:result`;
-  const result: { counts: number[]; entries: { id: string }[] } = JSON.parse((await store.get(key)) ?? '{}');
-  const me = { id: 't2_local', name: 'local_prospector', picks: [reveal.map.lode, 0, 1], haul: 999 };
+  const result: { counts: number[]; entries: { id: string }[] } = JSON.parse(
+    (await store.get(key)) ?? '{}'
+  );
+  const me = {
+    id: 't2_local',
+    name: 'local_prospector',
+    picks: [reveal.map.lode, 0, 1],
+    haul: 999,
+  };
   result.entries = [me, ...result.entries.filter((e) => e.id !== me.id)];
   await store.set(key, JSON.stringify(result));
   return c.json({ sheriffOfDay: day + 2 });

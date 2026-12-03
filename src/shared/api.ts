@@ -1,5 +1,6 @@
 import type { Design } from './map';
 import type { PublicMap, SecretMap } from './types';
+import type { TrapCatch } from './scoring';
 
 export type Me = {
   username: string | null;
@@ -43,8 +44,10 @@ export type StateResponse = {
   standing: {
     rank: number;
     of: number;
-    /** Someone else has exactly the same haul: the rank is shared. */
+    /** Kept for old clients: equal hauls now go to the earlier filer. */
     tied: boolean;
+    /** This player's place in today's order of filing, 1 for the first. */
+    filed: number;
     top: LeaderRow[];
   } | null;
   /** How many dug yesterday's Mother Lode, locals included. A hook for the feed. */
@@ -57,6 +60,8 @@ export type StateResponse = {
   duty: { day: number; submitted: boolean } | null;
   /** True when this player designed the map for `postDay` and cannot dig it. */
   iAmSheriff: boolean;
+  /** For today's Sheriff: what their traps have caught so far. */
+  myTraps: { caught: number; solvers: number } | null;
   /** Signs other players have planted on this map so far. */
   signs: SignView[];
   /** The plot this player surveyed today, with its true gold. */
@@ -90,7 +95,7 @@ export type Reveal = {
   /** Real players who dug the Mother Lode. */
   finders: number;
   headline: string;
-  /** Gold the Sheriff earned. Null when the game made the map. */
+  /** Gold the Sheriff earned, wage and bounty. Null when the game made the map. */
   sheriffTake: number | null;
   /** The day's top earner, who designs the map two days later. */
   nextSheriff: { name: string; day: number } | null;
@@ -98,7 +103,26 @@ export type Reveal = {
   /** True once this player has posted this day's result as a comment. */
   shared: boolean;
   /** Set when the viewer was this day's Sheriff: what their map earned. */
-  mySheriff: { bounty: number; caught: number; solvers: number } | null;
+  mySheriff: {
+    /** The day's middle haul, paid for sitting the map out. */
+    wage: number;
+    bounty: number;
+    caught: number;
+    solvers: number;
+    traps: TrapCatch[];
+  } | null;
+  /** This player's place in the race at the moment they filed, if known. */
+  filedRank: number | null;
+  /**
+   * Claim jumpers: for each of this player's plots, the players who filed on
+   * it after they did, earliest first. Plots nobody jumped are left out.
+   */
+  jumps: { cell: number; names: string[] }[];
+  /**
+   * For each of this player's plots, the other players who dug it, richest
+   * first. Plots dug alone are left out.
+   */
+  sharers: { cell: number; names: string[] }[];
   /** What this player's surveyor reported that day, if they sent one. */
   mySurvey: { cell: number; gold: number; atLeast: boolean } | null;
 };

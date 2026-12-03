@@ -503,7 +503,8 @@ h1 {
   gap: 8px;
 }
 
-.note .new-tag {
+.note .new-tag,
+.link .new-tag {
   display: inline-block;
   margin-right: 5px;
   padding: 0 5px;
@@ -647,7 +648,7 @@ h1 {
   }
 
   .note .only-compact {
-    display: block;
+    display: inline;
   }
 }
 
@@ -753,10 +754,13 @@ h1 {
 }
 
 /* A rubber stamp slams onto freshly filed claims. */
+/* Slapped across the card's corner, clear of the headline. */
 .stamp {
   position: absolute;
-  top: 5px;
-  right: 8px;
+  top: -11px;
+  right: 6px;
+  z-index: 1;
+  background: var(--card);
   padding: 1px 9px 0;
   border: 2.5px solid var(--red);
   border-radius: 4px;
@@ -1264,6 +1268,8 @@ h1 {
 .tut-text {
   font-size: 0.92rem;
   line-height: 1.4;
+  /* Every card the same height, so Next stays under the thumb. */
+  min-height: 7em;
 }
 
 .share-text {
@@ -1299,8 +1305,60 @@ h1 {
  * Gold under your own plots, dug up one by one. A fade only: scaling an SVG
  * group from zero can leave it unpainted in some browsers until a resize.
  */
+/* A tally board pops out of the ground where a plot is dug. */
 .dig {
-  animation: fade 0.35s ease-out both;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: unearth 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+@keyframes unearth {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.55);
+  }
+}
+
+/* Dust thrown up by the shovel: gone from the start and at the end. */
+.dust {
+  opacity: 0;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dust 0.5s ease-out both;
+}
+
+@keyframes dust {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  25% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* Sparks off the Mother Lode. */
+.spark {
+  opacity: 0;
+  pointer-events: none;
+  stroke-dasharray: 16 60;
+  animation: spark 0.6s ease-out both;
+}
+
+@keyframes spark {
+  0% {
+    opacity: 1;
+    stroke-dashoffset: 16;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -50;
+  }
 }
 
 .pop {
@@ -1388,6 +1446,26 @@ h1 {
   }
 }
 
+@keyframes ring {
+  0%,
+  100% {
+    transform: scale(0.86);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.55;
+  }
+}
+
+/* A ring that breathes around a plot the coach is pointing at. */
+.pulse-ring {
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ring 1.3s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1451,12 +1529,12 @@ h1 {
   }
 
   .shell > .map-wrap {
-    min-height: min(230px, 62vw);
+    min-height: min(250px, 68vw);
   }
 
   /* Tip and note keep a fixed height, so the map does not jump between taps. */
   .coach {
-    min-height: calc(2 * 1.25em + 12px);
+    min-height: calc(3 * 1.25em + 12px);
     font-size: 0.76rem;
   }
 
@@ -1543,6 +1621,11 @@ html:not(.motion) .pop {
   animation: none;
 }
 
+html:not(.motion) .dust,
+html:not(.motion) .spark {
+  display: none;
+}
+
 html:not(.motion) .trail {
   stroke-dashoffset: 0;
 }
@@ -1579,6 +1662,8 @@ html:not(.motion) .shine {
 
 /* A filed screen seen again later: the gold is already dug up, no replay. */
 .still .dig,
+.still .dust,
+.still .spark,
 .still .stamp,
 .still .shine,
 .still .pop {
@@ -1642,4 +1727,156 @@ html:not(.motion) .shine {
   margin-top: -3px;
   font-size: 0.72rem;
   color: var(--sepia);
+}
+
+.note .rivals {
+  font-style: italic;
+}
+
+/* A first walk shows one beat of the riddle at a time, in a box that keeps
+   its height, so the map below never moves as the lines change. */
+.verse.focus {
+  /* Room for the longest beat, notes and all: four lines. */
+  height: calc(4 * 1.42em + 6px);
+  font-size: 1.08rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* The short-phone riddle's caption: which lines show, and the way to all of them. */
+.riddle-intro.window-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.riddle-intro.window-bar .link {
+  flex: none;
+  font-size: inherit;
+  min-height: 0;
+  padding: 0;
+}
+
+/* The header's two labels each stay on one line. */
+.riddle-head span {
+  white-space: nowrap;
+}
+
+.note .rivals {
+  display: inline;
+}
+
+/* Inline in the note, so the note keeps its two lines. */
+.note.ask .link {
+  font-size: inherit;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Who jumped your claim: the day's grudge, in red ink. */
+.fine.jumped {
+  color: var(--red-deep);
+}
+
+/* Places on the podium: small struck coins, drawn like the rest of the map. */
+.medal {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  font-family: var(--display);
+  font-size: 0.72rem;
+  line-height: 1.2em;
+  text-align: center;
+  color: var(--ink);
+  background: var(--gold);
+}
+
+.medal.m2 {
+  background: #c9c4b6;
+}
+
+.medal.m3 {
+  background: #c08a55;
+}
+
+/* On a wide screen the card scrolls inside itself, so the stamp stays within it. */
+@media (min-width: 760px) and (min-height: 460px) {
+  .stamp {
+    top: 6px;
+  }
+
+  .shell > .card:has(> .stamp) {
+    padding-top: 30px;
+  }
+}
+
+/* ---------- The dig, right after filing: one plot at a time, then the stamp, then the race ---------- */
+
+/* Each ledger row arrives as its plot is dug (300ms, then every 700ms). */
+.card.dug .rows li {
+  animation: rise 0.35s ease-out both;
+  animation-delay: 420ms;
+}
+
+.card.dug .rows li:nth-child(2) {
+  animation-delay: 1120ms;
+}
+
+.card.dug .rows li:nth-child(3) {
+  animation-delay: 1820ms;
+}
+
+/* The stamp lands after the last plot: two plots after a survey, else three. */
+.card.dug .stamp {
+  animation-delay: 2350ms;
+}
+
+.card.dug:has(.rows li:nth-child(3)) .stamp {
+  animation-delay: 3050ms;
+}
+
+/* The race comes last: where all that gold puts you. */
+.card.dug .race {
+  animation: rise 0.45s ease-out both;
+  animation-delay: 2750ms;
+}
+
+.card.dug:has(.rows li:nth-child(3)) .race {
+  animation-delay: 3450ms;
+}
+
+html:not(.motion) .card.dug .rows li,
+html:not(.motion) .card.dug .race {
+  animation: none;
+}
+
+/* Two facts worth a glance: when the split comes, and how early you filed. */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
+  font-size: 0.74rem;
+}
+
+.pills span {
+  padding: 1px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--sepia);
+  background: rgba(255, 248, 225, 0.6);
+}
+
+/* The day's story when it went against you. */
+.big.jumped {
+  color: var(--red-deep);
+}
+
+.fine.news {
+  color: var(--ink);
+  font-style: italic;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   AssayTag,
+  DiggerBadge,
   Flecks,
   GLYPHS,
   INK,
@@ -10,7 +11,6 @@ import {
   Tent,
 } from './MapView';
 import type { LandmarkKind } from '../shared/types';
-import { LODE_SHARE_CAP } from '../shared/scoring';
 import { generateMap, toPublicMap } from '../shared/map';
 import {
   COUNT_NAMES,
@@ -151,7 +151,14 @@ export const Sheet = ({
  * What the day's winner gets to do, shown before anyone has won: the riddle's
  * path and star, the traps, and the three steps of the Sheriff's desk.
  */
-export const BadgeSheet = ({ onClose }: { onClose: () => void }) => {
+export const BadgeSheet = ({
+  onClose,
+  onTry,
+}: {
+  onClose: () => void;
+  /** Open the Sheriff's desk as a try-out that posts nothing. */
+  onTry?: (() => void) | undefined;
+}) => {
   // A sample of a Sheriff's work: a generated map with its riddle path and traps.
   const SAMPLE = useMemo(() => generateMap(12), []);
   return (
@@ -192,9 +199,15 @@ export const BadgeSheet = ({ onClose }: { onClose: () => void }) => {
         </li>
         <li>
           <strong>3. Gold.</strong> Hide fool&rsquo;s gold, a buried vein and
-          forged papers. Every claim your traps catch pays you a bounty.
+          forged papers. You draw the day&rsquo;s middle haul as a wage, plus a
+          bounty for every claim your traps catch.
         </li>
       </ol>
+      {onTry && (
+        <button className="cta wide" onClick={onTry}>
+          Try the Sheriff&rsquo;s desk
+        </button>
+      )}
     </Sheet>
   );
 };
@@ -386,8 +399,18 @@ export const MapKey = ({
             <Tent x={52} y={62} />
           </Swatch>
         }
-        label="Crowd: townsfolk tents"
+        label="Crowd: diggers’ tents"
       />
+      {!simple && (
+        <Tile
+          art={
+            <Swatch full>
+              <DiggerBadge cell={0} n={4} />
+            </Swatch>
+          }
+          label="Diggers so far, on Assays"
+        />
+      )}
       {!simple && <Tile art={<Signpost />} label="A player’s sign" />}
     </ul>
   </Sheet>
@@ -439,9 +462,10 @@ const PAGES: readonly Page[] = [
     text: (
       <>
         Each day, tap <strong>3 plots</strong> on the map and file your claims.
-        Gold in a plot is <strong>split between everyone who digs it</strong>.
-        Twenty townsfolk dig too; tap <strong>Crowd</strong> to see their tents.
-        A rich plot that everyone picks pays little; a quiet one can pay it all.
+        Gold in a plot is <strong>split between everyone who digs it</strong>:
+        twenty townsfolk, five of them named rivals, and every player. Tap{' '}
+        <strong>Crowd</strong> to see who digs where so far. The crowd grows all
+        day, so a late filer sees more of it.
       </>
     ),
   },
@@ -475,11 +499,11 @@ const PAGES: readonly Page[] = [
     ),
     text: (
       <>
-        Switch between <strong>Ground</strong> (how much glitters) and{' '}
-        <strong>Assays</strong> (the gold on paper). The Sheriff plants lies:
-        fool&rsquo;s gold that glitters pale, rich veins under bare rock, forged
-        papers with a red blot for a seal. Tap <strong>Key</strong> any time to
-        see every mark.
+        Under the map, switch what it shows: <strong>Ground</strong> (how much
+        glitters) and, from your first real day, <strong>Assays</strong> (the
+        gold on paper). The Sheriff plants lies: fool&rsquo;s gold that glitters
+        pale, rich veins under bare rock, forged papers with a red blot for a
+        seal. Tap <strong>Key</strong> to see every mark.
       </>
     ),
   },
@@ -514,15 +538,11 @@ const PAGES: readonly Page[] = [
     ),
     text: (
       <>
-        The verse starts at a landmark and walks the map, to the river, the
-        railway, or a number of strides. Some turns are told from where you
-        face: &ldquo;bear left&rdquo;. Where it ends lies the{' '}
-        <strong>Mother Lode</strong>, by far the richest plot on the map. Each
-        finder takes at most {LODE_SHARE_CAP} gold from it, so your other two
-        claims still decide the day. Its ground looks like any other plot. Tap a
-        line of the riddle to strike it off as you walk it. Some riddles end on
-        the papers: of the plots beside you, dig the one whose clean-sealed
-        assay promises most.
+        The verse starts at a landmark and walks the map. Where it ends lies the{' '}
+        <strong>Mother Lode</strong>, the richest plot, though its ground looks
+        plain. Tap <strong>Trace on map</strong> and tap each turn to walk it;
+        the trail follows you. Stuck on the frontier talk? Tap{' '}
+        <strong>Plain words</strong>.
       </>
     ),
   },

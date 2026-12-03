@@ -1,6 +1,68 @@
 import type { Reveal } from './api';
-import { haulFor } from './scoring';
+import { DEFAULT_SHERIFF } from './map';
+import { haulFor, shareOf } from './scoring';
 import { H, W, cellOf, plotLabel } from './types';
+
+/** 1st, 2nd, 3rd, 4th… */
+export const ordinal = (n: number): string => {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+};
+
+/** Who drew a map, for a comment's first line. */
+const drawnBy = (sheriff: string): string =>
+  sheriff === DEFAULT_SHERIFF
+    ? 'map by the Company'
+    : `map by Sheriff u/${sheriff}`;
+
+/** How a place held from filing to the split: the day's story in one line. */
+export const rankStory = (before: number | null, after: number): string =>
+  before === null
+    ? ''
+    : after === before
+      ? `Held ${ordinal(after)} from filing to the split.`
+      : after < before
+        ? `Climbed from ${ordinal(before)} to ${ordinal(after)} as the crowd went elsewhere.`
+        : `Jumped from ${ordinal(before)} to ${ordinal(after)} by late diggers.`;
+
+/**
+ * The costliest claim jump of a player's day: who dug their plot after they
+ * filed, and what it did to their share. Null if no jump cost them gold.
+ */
+export const jumpOf = (
+  reveal: Reveal
+): {
+  cell: number;
+  names: string[];
+  /** This player's share of the plot when they filed, and at the split. */
+  before: number;
+  after: number;
+} | null => {
+  const costly = reveal.jumps
+    .map((jump) => {
+      const diggers = reveal.counts[jump.cell] ?? 0;
+      const gold = reveal.map.gold[jump.cell] ?? 0;
+      const lode = jump.cell === reveal.map.lode;
+      return {
+        ...jump,
+        before: shareOf(gold, Math.max(1, diggers - jump.names.length), lode),
+        after: shareOf(gold, diggers, lode),
+      };
+    })
+    // A jump on the capped lode may cost nothing: that is no story.
+    .filter((jump) => jump.before > jump.after)
+    .sort((a, b) => b.before - b.after - (a.before - a.after));
+  return costly[0] ?? null;
+};
+
+export const jumpLine = (reveal: Reveal, me: 'you' | 'I'): string => {
+  const jump = jumpOf(reveal);
+  const first = jump?.names[0];
+  if (!jump || first === undefined) return '';
+  const more = jump.names.length - 1;
+  return `u/${first}${more > 0 ? ` and ${more} more` : ''} jumped ${plotLabel(jump.cell)} after ${me} filed: ${me === 'I' ? 'my' : 'your'} share fell from ${jump.before} to ${jump.after}.`;
+};
 
 /** Colour for gold taken from one plot. */
 const tier = (take: number): string =>
@@ -23,20 +85,30 @@ export const shareText = (reveal: Reveal): string | null => {
   if (reveal.practice) return null;
   const badge = reveal.mySheriff;
   if (badge) {
+    const best = [...badge.traps].sort((a, b) => b.caught - a.caught)[0];
+    const trap =
+      best && best.caught > 0
+        ? ` (my ${best.kind === 'fools' ? 'fool’s gold' : 'forged paper'} on ${plotLabel(best.cell)} caught ${best.caught})`
+        : '';
     return [
       `**Claim Jumper · Day ${reveal.day}** · I drew this map ★  `,
-      `My traps caught ${badge.caught} claim${badge.caught === 1 ? '' : 's'}. ${
+      `My traps caught ${badge.caught} claim${badge.caught === 1 ? '' : 's'}${trap}. ${
         badge.solvers === 0
           ? 'Nobody solved my riddle.'
           : `${badge.solvers} solved my riddle.`
       }  `,
-      `Bounty: ${badge.bounty} gold.`,
+      `Sheriff’s pay: ${badge.wage + badge.bounty} gold (${badge.wage} wage, ${badge.bounty} bounty). Who walked into my traps?`,
     ].join('\n');
   }
   if (!reveal.myPicks || reveal.myHaul === null) return null;
   const rank =
-    reveal.myRank !== null ? ` · rank ${reveal.myRank} of ${reveal.field}` : '';
+    reveal.myRank !== null
+      ? ` · ${ordinal(reveal.myRank)} of ${reveal.field}`
+      : '';
+  const story =
+    reveal.myRank !== null ? rankStory(reveal.filedRank, reveal.myRank) : '';
   const lode = reveal.myPicks.includes(reveal.map.lode);
+  const jumped = jumpLine(reveal, 'I');
   const rows: string[] = [];
   for (let y = 0; y < H; y++) {
     let row = '';
@@ -45,37 +117,65 @@ export const shareText = (reveal: Reveal): string | null => {
   }
   const finders =
     reveal.solved === 1 ? 'Only one digger' : `${reveal.solved} diggers`;
+  // The legend names only the marks this grid uses.
+  const used = rows.join('');
+  const legend = [
+    ['⭐', 'my lode'],
+    ['💰', 'the lode'],
+    ['🟨', '20+'],
+    ['🟫', 'some'],
+    ['⬛', 'none'],
+    ['⬜', 'not mine'],
+  ]
+    .filter(([mark]) => mark !== undefined && used.includes(mark))
+    .map(([mark, means]) => `${mark} ${means}`)
+    .join(' ');
   // Two trailing spaces make a Markdown line break.
   return [
-    `**Claim Jumper · Day ${reveal.day}**  `,
+    `**Claim Jumper · Day ${reveal.day}** · ${drawnBy(reveal.map.sheriff)}  `,
     `⛏ ${reveal.myHaul} gold${rank}${lode ? ' · found the Mother Lode ⭐' : ''}  `,
+    ...(story ? [`${story}  `] : []),
+    ...(jumped ? [`${jumped}  `] : []),
     '',
     ...rows.map((r) => `${r}  `),
     '',
     `${finders} found the lode at ${plotLabel(reveal.map.lode)}.  `,
-    `^(⭐ my lode 💰 the lode 🟨 20+ 🟫 some ⬛ none)`,
+    `^(${legend})`,
   ].join('\n');
 };
 
 /**
  * Markdown comment for the moment a player files, on today's open map. It
- * names no plots: only what the player struck, so it spoils nothing.
+ * names no plots: only what the player struck and where they stand, so it
+ * spoils nothing and gives the thread something to answer.
  */
-export const filedShareText = (
-  day: number,
-  gold: readonly number[],
-  lode: boolean
-): string => {
+export const filedShareText = (filed: {
+  day: number;
+  sheriff: string;
+  /** Gold under each picked plot. */
+  gold: readonly number[];
+  /** Diggers on each picked plot so far, the player included. */
+  crowd: readonly number[];
+  lode: boolean;
+  /** Place in the race if the dig closed now, or null. */
+  standing: { rank: number; of: number } | null;
+}): string => {
+  const { day, sheriff, gold, crowd, lode, standing } = filed;
   // The lode is far richer than any other plot, so it is the largest of the three.
   const lodeAt = lode ? gold.indexOf(Math.max(...gold)) : -1;
   const marks = gold.map((g, i) => (i === lodeAt ? '⭐' : tier(g)));
-  const total = gold.reduce((a, b) => a + b, 0);
+  const share = gold.reduce(
+    (sum, g, i) => sum + shareOf(g, Math.max(1, crowd[i] ?? 1), i === lodeAt),
+    0
+  );
+  const place =
+    standing && standing.rank > 0
+      ? ` · ${ordinal(standing.rank)} of ${standing.of} so far`
+      : '';
   return [
-    `**Claim Jumper · Day ${day}** · claims filed  `,
-    `⛏ ${marks.join(' ')}  `,
-    lode
-      ? 'Struck the Mother Lode. Who else read the riddle right?  '
-      : `${total} gold in the ground. The split comes at midnight UTC.  `,
+    `**Claim Jumper · Day ${day}** · ${drawnBy(sheriff)}  `,
+    `⛏ ${marks.join(' ')} · ${share} gold so far${place}  `,
+    `${lode ? 'Struck the Mother Lode. ' : ''}Who’s jumping my claims before midnight UTC?  `,
     '^(No plots named. No spoilers.)',
   ].join('\n');
 };

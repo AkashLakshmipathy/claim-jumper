@@ -76,6 +76,11 @@ type Props = {
   alreadyPosted: boolean;
   onClose: () => void;
   onPosted: (day: number) => void;
+  /**
+   * A try-out for a player who has not won a day yet: the whole desk works,
+   * and nothing is posted.
+   */
+  tryout?: boolean;
 };
 
 export const SheriffEditor = ({
@@ -85,6 +90,7 @@ export const SheriffEditor = ({
   alreadyPosted,
   onClose,
   onPosted,
+  tryout = false,
 }: Props) => {
   const [design, setDesign] = useState<Design>(initial);
   const [tab, setTab] = useState<Tab>('land');
@@ -247,7 +253,9 @@ export const SheriffEditor = ({
   const status =
     note ??
     (built.ok
-      ? `Fair map. The Mother Lode lies under ${plotLabel(built.map.lode)}.`
+      ? `Fair map. The Mother Lode lies under ${plotLabel(built.map.lode)}.${
+          tryout ? ' Win a day and the whole town digs yours.' : ''
+        }`
       : built.reason);
 
   return (
@@ -256,8 +264,9 @@ export const SheriffEditor = ({
         <div>
           <h1>Sheriff&rsquo;s desk</h1>
           <p className="sub">
-            Hide the gold for Day {day}
-            {alreadyPosted ? ' · posted, still editable' : ''}
+            {tryout
+              ? 'A try-out: nothing is posted'
+              : `Hide the gold for Day ${day}${alreadyPosted ? ' · posted, still editable' : ''}`}
           </p>
         </div>
         <button className="link" onClick={onClose}>
@@ -584,13 +593,19 @@ export const SheriffEditor = ({
         {status}
       </p>
       <footer className="controls">
-        <button
-          className="cta wide"
-          disabled={!built.ok || busy}
-          onClick={() => void post()}
-        >
-          {alreadyPosted ? 'Post changes' : `Post the map for Day ${day}`}
-        </button>
+        {tryout ? (
+          <button className="cta wide" onClick={onClose}>
+            Done trying
+          </button>
+        ) : (
+          <button
+            className="cta wide"
+            disabled={!built.ok || busy}
+            onClick={() => void post()}
+          >
+            {alreadyPosted ? 'Post changes' : `Post the map for Day ${day}`}
+          </button>
+        )}
       </footer>
     </>
   );

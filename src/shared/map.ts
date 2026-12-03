@@ -9,7 +9,7 @@ import {
   validate,
 } from './riddle';
 import { hashSeed, mulberry32, pick, randInt, shuffle, type Rng } from './rng';
-import { campsOf } from './scoring';
+import { crowdView } from './scoring';
 import {
   H,
   PLOTS,
@@ -29,8 +29,6 @@ import {
 /** The Mother Lode's size changes from day to day, always far above any other plot. */
 export const LODE_SIZES: readonly number[] = [150, 175, 200, 225, 250];
 export const LODE_MIN = 150;
-/** A surveyor's rope reaches this deep. Richer plots read only as "this much or more". */
-export const SURVEY_DEPTH = 40;
 export const DEFAULT_SHERIFF = 'The Company';
 export const MIN_LANDMARKS = 3;
 export const MAX_LANDMARKS = 6;
@@ -118,6 +116,12 @@ const RIDDLE_ADVICE: Record<string, string> = {
     'A leg says to walk until the river or railway, but it already starts there. Walk off it first.',
   'wrong length': 'The riddle needs two to four legs after the start.',
   'ends at start': 'The riddle ends where it began.',
+  'idle leg':
+    'One leg changes nothing: the riddle ends on the same plot without it. Change or remove it.',
+  'idle twin':
+    'Both twin landmarks lead to the same plot, so telling them apart is wasted. Change a leg.',
+  'idle start':
+    'These legs end on the same plot from every landmark, so the start does not matter. Change a leg.',
   'path crosses itself':
     'The path crosses itself. Each plot may be walked only once.',
 };
@@ -414,7 +418,7 @@ export const toPublicMap = (map: SecretMap): PublicMap => ({
   plots: map.plots,
   riddle: map.riddle,
   assayClue: map.steps[map.steps.length - 1]?.t === 'beside',
-  camps: campsOf(map),
+  ...crowdView(map),
 });
 
 // ---------------------------------------------------------------------------

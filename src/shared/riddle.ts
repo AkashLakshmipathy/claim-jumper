@@ -106,16 +106,24 @@ export const evaluate = (
   if (!first || first.t !== 'start') return { ok: false, reason: 'no start' };
   const start = resolveStart(first, terrain);
   if (start === null) return { ok: false, reason: 'ambiguous start' };
+  return walkFrom(start, steps.slice(1), terrain);
+};
 
+/** Walk a riddle's legs from a given plot. */
+const walkFrom = (
+  start: number,
+  moves: readonly Step[],
+  terrain: Terrain
+): RiddleResult => {
   let x = xOf(start);
   let y = yOf(start);
   const path = [start];
 
-  for (const step of steps.slice(1)) {
+  for (const step of moves) {
     if (step.t === 'start') return { ok: false, reason: 'second start' };
     const { dx, dy } = DELTA[step.dir];
     if (step.t === 'beside') {
-      if (step !== steps[steps.length - 1])
+      if (step !== moves[moves.length - 1])
         return { ok: false, reason: 'beside not last' };
       x += dx;
       y += dy;
@@ -155,6 +163,35 @@ export const evaluate = (
   return { ok: true, cell: cellOf(x, y), path };
 };
 
+/**
+ * Where a walker stands after the start and after each leg: the corners of
+ * the trail, one per step.
+ */
+export const cornersOf = (
+  steps: readonly Step[],
+  terrain: Terrain
+): number[] => {
+  const out: number[] = [];
+  for (let i = 1; i <= steps.length; i++) {
+    const r = evaluate(steps.slice(0, i), terrain);
+    if (!r.ok) return out;
+    out.push(r.cell);
+  }
+  return out;
+};
+
+/**
+ * The shape of a rendered verse: an optional caption, one or two lines that
+ * name the start, one line per leg, and a closing line.
+ */
+export const verseShape = (
+  lines: readonly string[]
+): { intro: number; start: number; legs: number } => {
+  const intro = lines[0]?.endsWith(':') ? 1 : 0;
+  const start = lines[intro]?.endsWith(',') ? 2 : 1;
+  return { intro, start, legs: Math.max(0, lines.length - intro - start - 1) };
+};
+
 /** The plots touching `cell` on its four sides: the choices for a "beside" leg. */
 export const neighbours = (cell: number): number[] =>
   DIRS.map((d) => ({ x: xOf(cell) + DELTA[d].dx, y: yOf(cell) + DELTA[d].dy }))
@@ -183,6 +220,34 @@ export const validate = (
     return { ok: false, reason: 'ends at start' };
   if (new Set(result.path).size !== result.path.length)
     return { ok: false, reason: 'path crosses itself' };
+  // Every leg must matter: a line the walker can skip is only noise.
+  for (let i = 1; i < steps.length; i++) {
+    const without = evaluate(
+      [...steps.slice(0, i), ...steps.slice(i + 1)],
+      terrain
+    );
+    if (without.ok && without.cell === result.cell)
+      return { ok: false, reason: 'idle leg' };
+  }
+  // The start must matter too. A twin that leads to the same plot makes the
+  // line that tells the twins apart idle, and legs that lead to one plot from
+  // every landmark make the whole first line idle.
+  const first = steps[0];
+  const from = result.path[0];
+  if (first && first.t === 'start' && from !== undefined) {
+    const moves = steps.slice(1);
+    const sameEnd = (cell: number): boolean => {
+      const walk = walkFrom(cell, moves, terrain);
+      return walk.ok && walk.cell === result.cell;
+    };
+    const twins = cellsOf(terrain, first.kind).filter((c) => c !== from);
+    if (twins.some(sameEnd)) return { ok: false, reason: 'idle twin' };
+    const others = terrain.landmarks
+      .map((l) => l.cell)
+      .filter((c) => c !== from);
+    if (others.length > 0 && others.every(sameEnd))
+      return { ok: false, reason: 'idle start' };
+  }
   return result;
 };
 
@@ -647,7 +712,9 @@ export const generateRiddle = (
     const besideLeg =
       wished && wish.beside !== undefined ? wish.beside : rng() < 0.35;
     const least = wished ? (wish.minMoves ?? 2) : 2;
-    const moves = randInt(rng, least, 4) - (besideLeg ? 1 : 0);
+    // Three legs at most: with the start and the closing line, a verse a
+    // phone can show without scrolling.
+    const moves = randInt(rng, Math.min(least, 3), 3) - (besideLeg ? 1 : 0);
     for (let i = 0; i < moves; i++) steps.push(randomMove(rng, terrain));
     if (besideLeg) steps.push({ t: 'beside', dir: pick(rng, DIRS) });
 

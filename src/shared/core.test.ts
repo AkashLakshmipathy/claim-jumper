@@ -19,6 +19,7 @@ import {
   LODE_SHARE_CAP,
   rivalsOf,
   shareOf,
+  sheriffWage,
   validPicks,
 } from './scoring';
 import { CLAIMS_PER_DAY, PLOTS, type Step, type Terrain } from './types';
@@ -96,12 +97,49 @@ describe('generateMap', () => {
       'assayClue',
       'camps',
       'day',
+      'diggers',
       'plots',
       'riddle',
+      'rivals',
       'sheriff',
       'terrain',
     ]);
     expect(JSON.stringify(pub)).not.toContain('gold');
+  });
+
+  it('never keeps a leg, a twin or a start that does not matter', () => {
+    for (let day = 1; day <= 60; day++) {
+      const map = generateMap(day);
+      const end = evaluate(map.steps, map.terrain);
+      expect(end.ok).toBe(true);
+      if (!end.ok) continue;
+      // Dropping any one leg must change where the riddle ends.
+      for (let i = 1; i < map.steps.length; i++) {
+        const without = evaluate(
+          [...map.steps.slice(0, i), ...map.steps.slice(i + 1)],
+          map.terrain
+        );
+        expect(without.ok && without.cell === end.cell).toBe(false);
+      }
+      // Three legs at most, so the verse stays short.
+      expect(map.steps.length - 1).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('pays the Sheriff the middle haul as a wage', () => {
+    expect(sheriffWage([])).toBe(0);
+    expect(sheriffWage([40])).toBe(40);
+    expect(sheriffWage([10, 60, 30])).toBe(30);
+    expect(sheriffWage([10, 20, 40, 90])).toBe(30);
+  });
+
+  it('shows only rivals who did not solve the riddle', () => {
+    for (let day = 1; day <= 30; day++) {
+      const pub = toPublicMap(generateMap(day));
+      const names = (pub.rivals ?? []).map((r) => r.name);
+      expect(names).not.toContain('Ol’ Whiskers');
+      expect(names).toContain('Nugget Ned');
+    }
   });
 });
 
@@ -494,5 +532,17 @@ describe('riddle variety', () => {
       land
     );
     expect(onIt.ok).toBe(false);
+  });
+});
+
+describe('camps with players', () => {
+  it('counts filed players on every plot but the lode', () => {
+    const map = generateMap(11);
+    const off = (map.lode + 1) % PLOTS;
+    const many = Array.from({ length: 30 }, () => [map.lode, off]);
+    const camps = campsOf(map, many);
+    // Thirty players on one plot make it a rush; on the lode they leave no trace.
+    expect(camps[off]).toBe(3);
+    expect(camps[map.lode]).toBe(campsOf(map)[map.lode]);
   });
 });

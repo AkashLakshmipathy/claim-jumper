@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { hashSeed, mulberry32 } from '../shared/rng';
+import { DIG_MS, DIG_START, useCountUp } from './count';
 import { CAMP_WORDS } from '../shared/scoring';
 import {
   H,
@@ -40,6 +41,10 @@ type Props = {
   onSignTap?: ((cell: number) => void) | undefined;
   /** Gold dug up on the player's own plots, shown as soon as claims are filed. */
   found?: readonly { cell: number; gold: number; lode: boolean }[] | undefined;
+  /** Dig the found gold up one plot at a time, as the claims are filed. */
+  digging?: boolean | undefined;
+  /** Plots ringed to draw the eye: where a first walk of the riddle may go. */
+  pulse?: readonly number[] | undefined;
 };
 
 /** Delay for a plot's part of the reveal, sweeping from the top-left corner. */
@@ -246,29 +251,33 @@ export const AssayTag = ({
   hi: number;
   smudged: boolean;
 }) => {
-  // The paper spans most of the plot; the range and the seal each get their own space.
-  const x = xOf(cell) * CELL + 2;
+  // The paper spans most of the plot, with a gap to its neighbours; the range
+  // and the seal each get their own space.
+  const x = xOf(cell) * CELL + 4;
   const y = yOf(cell) * CELL + 48;
   return (
     <g>
       <rect
         x={x}
         y={y}
-        width="96"
+        width="92"
         height="44"
         rx="2"
         fill="#fbf5e3"
         stroke={INK}
         strokeWidth="1.2"
-        transform={`rotate(${(cell % 3) - 1} ${x + 48} ${y + 22})`}
+        transform={`rotate(${(cell % 3) - 1} ${x + 46} ${y + 22})`}
       />
+      {/* A set width, so the range fits its paper whatever serif the phone has. */}
       <text
-        x={x + 36}
+        x={x + 35}
         y={y + 30}
         textAnchor="middle"
         fontSize="23"
         fontWeight="700"
         fill={INK}
+        textLength={`${lo}–${hi}`.length * 12}
+        lengthAdjust="spacingAndGlyphs"
       >
         {lo}&#8211;{hi}
       </text>
@@ -279,11 +288,11 @@ export const AssayTag = ({
       {smudged ? (
         <g fill={RED}>
           <path
-            d={`M${x + 78} ${y + 11}q9 -5 12 4q7 8 -3 13q-4 8 -12 3q-9 -3 -5 -12q0 -7 8 -8z`}
+            d={`M${x + 74} ${y + 11}q9 -5 12 4q7 8 -3 13q-4 8 -12 3q-9 -3 -5 -12q0 -7 8 -8z`}
             opacity="0.75"
           />
           <path
-            d={`M${x + 76} ${y + 33}l17 -3M${x + 79} ${y + 38}l13 -2`}
+            d={`M${x + 72} ${y + 33}l17 -3M${x + 75} ${y + 38}l13 -2`}
             stroke={RED}
             strokeWidth="2.4"
             strokeLinecap="round"
@@ -297,8 +306,8 @@ export const AssayTag = ({
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <circle cx={x + 84} cy={y + 22} r="9.5" strokeWidth="3" />
-          <path d={`M${x + 79.5} ${y + 22.5}l3 3l6 -7`} strokeWidth="2.8" />
+          <circle cx={x + 80} cy={y + 22} r="9.5" strokeWidth="3" />
+          <path d={`M${x + 75.5} ${y + 22.5}l3 3l6 -7`} strokeWidth="2.8" />
         </g>
       )}
     </g>
@@ -329,10 +338,43 @@ export const Tent = ({ x, y }: { x: number; y: number }) => (
 );
 
 /**
- * Where the townsfolk camp on one plot: a red wash and up to three tents, so
- * a crowded plot reads at a glance even when the map is small.
+ * How many dig a plot so far, as a small dark disc in its corner: the crowd
+ * at a glance on the assay view, with no need to flip to the tents.
  */
-const Camp = ({ cell, tents }: { cell: number; tents: number }) => {
+export const DiggerBadge = ({ cell, n }: { cell: number; n: number }) => {
+  const x = xOf(cell) * CELL + 89;
+  const y = yOf(cell) * CELL + 15;
+  return (
+    <g>
+      <circle cx={x} cy={y} r="11" fill={INK} />
+      <text
+        x={x}
+        y={y + 5.5}
+        textAnchor="middle"
+        fontSize="16"
+        fontWeight="700"
+        fill="#fbf5e3"
+      >
+        {n}
+      </text>
+    </g>
+  );
+};
+
+/**
+ * Where the townsfolk camp on one plot: a red wash and up to three tents, so
+ * a crowded plot reads at a glance even when the map is small, and the
+ * number of diggers seen there so far.
+ */
+const Camp = ({
+  cell,
+  tents,
+  diggers,
+}: {
+  cell: number;
+  tents: number;
+  diggers: number | undefined;
+}) => {
   const x = xOf(cell) * CELL;
   const y = yOf(cell) * CELL;
   const left = x + (CELL - (tents * 30 - 4)) / 2;
@@ -349,8 +391,96 @@ const Camp = ({ cell, tents }: { cell: number; tents: number }) => {
         />
       )}
       {Array.from({ length: tents }, (_, i) => (
-        <Tent key={i} x={left + i * 30} y={y + 62} />
+        <Tent key={i} x={left + i * 30} y={y + 52} />
       ))}
+      {diggers !== undefined && diggers > 0 && (
+        <text
+          x={x + 50}
+          y={y + 96}
+          textAnchor="middle"
+          fontSize="22"
+          fontWeight="700"
+          fill={INK}
+          stroke="#efe3c8"
+          strokeWidth="5"
+          paintOrder="stroke"
+        >
+          {diggers}
+        </text>
+      )}
+    </g>
+  );
+};
+
+/**
+ * What one plot holds, dug up: dust flies, the tally board pops out of the
+ * ground and its number counts up. The Mother Lode throws sparks.
+ */
+const FoundGold = ({
+  cell,
+  gold,
+  lode,
+  delay,
+  digging,
+}: {
+  cell: number;
+  gold: number;
+  lode: boolean;
+  delay: number;
+  digging: boolean;
+}) => {
+  const x = xOf(cell) * CELL;
+  const y = yOf(cell) * CELL;
+  const shown = useCountUp(gold, delay + 120, digging ? 420 : 0);
+  const wait = { animationDelay: `${delay}ms` };
+  return (
+    <g>
+      {digging && (
+        <circle
+          className="dust"
+          style={wait}
+          cx={x + 50}
+          cy={y + 70}
+          r="34"
+          fill="#b89868"
+        />
+      )}
+      {digging &&
+        lode &&
+        [0, 1, 2, 3, 4, 5].map((k) => (
+          <path
+            key={k}
+            className="spark"
+            style={{ animationDelay: `${delay + 160}ms` }}
+            d={`M${x + 50} ${y + 70}l0 -54`}
+            stroke={GOLD}
+            strokeWidth="5"
+            strokeLinecap="round"
+            transform={`rotate(${k * 60 + 30} ${x + 50} ${y + 70})`}
+          />
+        ))}
+      <g className="dig" style={wait}>
+        <rect
+          x={x + 6}
+          y={y + 48}
+          width="88"
+          height="44"
+          rx="3"
+          fill={lode ? GOLD : '#fbf5e3'}
+          stroke={INK}
+          strokeWidth="2"
+        />
+        <text
+          x={x + 50}
+          y={y + 81}
+          textAnchor="middle"
+          fontSize="30"
+          fontWeight="700"
+          fill={INK}
+        >
+          {shown}
+        </text>
+      </g>
     </g>
   );
 };
@@ -362,7 +492,7 @@ export const Stake = ({ cell, n }: { cell: number; n: number }) => {
   return (
     <g className="stake">
       <path
-        d={`M${x} ${y}v46`}
+        d={`M${x} ${y}v38`}
         stroke={INK}
         strokeWidth="3"
         strokeLinecap="round"
@@ -399,6 +529,8 @@ export const MapView = ({
   signs,
   onSignTap,
   found,
+  digging,
+  pulse,
 }: Props) => {
   const { terrain, plots, day } = map;
   const cells = Array.from({ length: PLOTS }, (_, i) => i);
@@ -528,11 +660,27 @@ export const MapView = ({
             />
           ) : null;
         })}
+      {/* The crowd rides along on the assay view: papers and diggers together. */}
+      {!truth &&
+        !bare &&
+        layer === 'assay' &&
+        map.diggers &&
+        cells.map((cell) => {
+          const n = map.diggers?.[cell] ?? 0;
+          return n > 0 ? (
+            <DiggerBadge key={`n${cell}`} cell={cell} n={n} />
+          ) : null;
+        })}
       {!truth &&
         !bare &&
         layer === 'crowd' &&
         cells.map((cell) => (
-          <Camp key={`c${cell}`} cell={cell} tents={map.camps?.[cell] ?? 0} />
+          <Camp
+            key={`c${cell}`}
+            cell={cell}
+            tents={map.camps?.[cell] ?? 0}
+            diggers={map.diggers?.[cell]}
+          />
         ))}
 
       {/* Landmarks. */}
@@ -688,9 +836,11 @@ export const MapView = ({
             />
           )}
           {plan.marks.map((mark) => {
-            // Above the assay paper when papers are shown, below the landmark otherwise.
+            // Above the assay paper when papers are shown, below the landmark
+            // otherwise, and at the top of the plot over a finished day's numbers.
             const top =
-              yOf(mark.cell) * CELL + (layer !== 'ground' && !bare ? 18 : 70);
+              yOf(mark.cell) * CELL +
+              (truth ? 4 : layer !== 'ground' && !bare ? 18 : 70);
             const width = Math.min(96, mark.label.length * 11 + 12);
             const left = xOf(mark.cell) * CELL + (CELL - width) / 2;
             return (
@@ -719,16 +869,30 @@ export const MapView = ({
         </>
       )}
 
+      {/* Rings that draw the eye to a plot. */}
+      {pulse?.map((cell) => (
+        <circle
+          key={`p${cell}`}
+          className="pulse-ring"
+          cx={cx(cell)}
+          cy={cy(cell)}
+          r="43"
+          fill="none"
+          stroke={RED}
+          strokeWidth="5"
+        />
+      ))}
+
       {/* Signposts: one board per plot, with the number of signs on it. */}
       {signs &&
         [...new Set(signs.map((s) => s.cell))].map((cell) => {
           const n = signs.filter((s) => s.cell === cell).length;
-          const x = xOf(cell) * CELL + 8;
-          const y = yOf(cell) * CELL + 8;
+          const x = xOf(cell) * CELL + 3;
+          const y = yOf(cell) * CELL + 4;
           return (
             <g key={`g${cell}`} className="signpost">
               <path
-                d={`M${x + 13} ${y + 14}v20`}
+                d={`M${x + 13} ${y + 14}v18`}
                 stroke={INK}
                 strokeWidth="3"
                 strokeLinecap="round"
@@ -793,7 +957,7 @@ export const MapView = ({
               role="button"
               tabIndex={0}
               aria-pressed={staked}
-              aria-label={`Plot ${plotLabel(cell)}${plot ? `, assay ${plot.assayLo} to ${plot.assayHi}` : ''}${map.camps ? `, ${CAMP_WORDS[map.camps[cell] ?? 0] ?? 'no tents'}` : ''}${staked ? ', staked' : ''}`}
+              aria-label={`Plot ${plotLabel(cell)}${plot ? `, assay ${plot.assayLo} to ${plot.assayHi}` : ''}${map.camps ? `, ${CAMP_WORDS[map.camps[cell] ?? 0] ?? 'no tents'}${map.diggers ? `, ${map.diggers[cell] ?? 0} digging` : ''}` : ''}${staked ? ', staked' : ''}`}
               onClick={() => onTap(cell)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -830,38 +994,16 @@ export const MapView = ({
         ))}
 
       {/* Gold dug up on the player's own plots, one after another. */}
-      {found?.map((f, i) => {
-        const x = xOf(f.cell) * CELL;
-        const y = yOf(f.cell) * CELL;
-        return (
-          <g
-            key={`d${f.cell}`}
-            className="dig"
-            style={{ animationDelay: `${300 + i * 450}ms` }}
-          >
-            <rect
-              x={x + 6}
-              y={y + 48}
-              width="88"
-              height="44"
-              rx="3"
-              fill={f.lode ? GOLD : '#fbf5e3'}
-              stroke={INK}
-              strokeWidth="2"
-            />
-            <text
-              x={x + 50}
-              y={y + 81}
-              textAnchor="middle"
-              fontSize="30"
-              fontWeight="700"
-              fill={INK}
-            >
-              {f.gold}
-            </text>
-          </g>
-        );
-      })}
+      {found?.map((f, i) => (
+        <FoundGold
+          key={`d${f.cell}`}
+          cell={f.cell}
+          gold={f.gold}
+          lode={f.lode}
+          delay={digging ? DIG_START + i * DIG_MS : 0}
+          digging={digging ?? false}
+        />
+      ))}
     </svg>
   );
 };

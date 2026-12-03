@@ -14,7 +14,6 @@ import {
   buildFromDesign,
   DEFAULT_SHERIFF,
   generateMap,
-  SURVEY_DEPTH,
   parseDesign,
   randomDesign,
   toPublicMap,
@@ -23,12 +22,15 @@ import {
 import {
   haulFor,
   headline,
+  crowdView,
   localsCounts,
   rivalsOf,
   sheriffCatch,
   sheriffTake,
+  sheriffWage,
   validPicks,
 } from '../../shared/scoring';
+import { cornersOf } from '../../shared/riddle';
 import { filedShareText, shareText } from '../../shared/share';
 import { signIsTrue, validPhrase } from '../../shared/signs';
 import { flairText } from '../../shared/titles';
@@ -70,17 +72,40 @@ const closedKey = (day: number): string => `day:${day}:closed`;
 const userKey = (id: string): string => `user:${id}`;
 const sharedKey = (day: number): string => `day:${day}:shared`;
 const sharedFiledKey = (day: number): string => `day:${day}:sharedFiled`;
+/** Each player's place in the race at the moment they filed. */
+const filedRankKey = (day: number): string => `day:${day}:filedRank`;
 
 /** Most signs sent to a client for one map. */
 const MAX_SIGNS = 60;
 
-type Entry = { id: string; name: string; picks: number[]; haul: number };
+type Entry = {
+  id: string;
+  name: string;
+  picks: number[];
+  haul: number;
+  /** When the claims were filed: equal hauls go to the earlier filer. */
+  t?: number;
+};
+
+/**
+ * Richest first. Equal hauls go to whoever filed first, and the townsfolk,
+ * who dig from dawn, come before any player. So filing early is worth
+ * something, and no two diggers share a place.
+ */
+const byRank = (
+  a: { name: string; haul: number; t?: number; town?: boolean },
+  b: { name: string; haul: number; t?: number; town?: boolean }
+): number =>
+  b.haul - a.haul ||
+  (a.town ? -1 : (a.t ?? 0)) - (b.town ? -1 : (b.t ?? 0)) ||
+  a.name.localeCompare(b.name);
 type DayResult = {
   counts: number[];
   entries: Entry[];
   signs?: (SignVerdict & { id: string })[];
 };
-type StoredPick = { n: string; p: number[] };
+/** `t` is when the claims were filed, so a result can say who came later. */
+type StoredPick = { n: string; p: number[]; t?: number };
 type StoredSign = { n: string; c: number; p: number };
 
 const parseSign = (raw: string): StoredSign | null => {
@@ -110,7 +135,9 @@ const parsePick = (raw: string): StoredPick | null => {
     // Three claims, or two for a player who spent one on a survey.
     const sized =
       picks.length === CLAIMS_PER_DAY || picks.length === CLAIMS_PER_DAY - 1;
-    return sized && validPicks(picks, picks.length) ? { n, p: picks } : null;
+    if (!sized || !validPicks(picks, picks.length)) return null;
+    const t = 't' in value ? value.t : undefined;
+    return typeof t === 'number' ? { n, p: picks, t } : { n, p: picks };
   } catch {
     return null;
   }
@@ -145,13 +172,14 @@ const tally = async (
     for (const cell of pick.p) counts[cell] = (counts[cell] ?? 0) + 1;
   }
   const entries = players
-    .map(({ id, pick }) => ({
+    .map(({ id, pick }): Entry => ({
       id,
       name: pick.n,
       picks: pick.p,
       haul: haulFor(map.gold, counts, pick.p, map.lode),
+      ...(pick.t === undefined ? {} : { t: pick.t }),
     }))
-    .sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
+    .sort(byRank);
 
   const signs: (SignVerdict & { id: string })[] = [];
   for (const [id, value] of Object.entries(
@@ -198,10 +226,12 @@ const closedResult = async (
     // their bounty joins their lifetime gold and their streak carries on.
     const sheriffId = await store.get(sheriffIdKey(day));
     if (sheriffId) {
-      const take = sheriffTake(
-        map,
-        result.entries.map((e) => e.picks)
-      );
+      // Wage and bounty: the badge must never cost its wearer gold.
+      const take =
+        sheriffTake(
+          map,
+          result.entries.map((e) => e.picks)
+        ) + sheriffWage(result.entries.map((e) => e.haul));
       if (take > 0) await store.hIncrBy(userKey(sheriffId), 'gold', take);
       const record = await store.hGetAll(userKey(sheriffId));
       const last = record['last'] === undefined ? null : Number(record['last']);
@@ -242,7 +272,7 @@ const statsOf = async (
 
 /**
  * The map this user must design, if any. Yesterday's top earner designs the
- * map for tomorrow.
+ * map for a later day (SHERIFF_DELAY days after the win).
  */
 const dutyOf = async (
   store: Store,
@@ -255,6 +285,23 @@ const dutyOf = async (
   if (result.entries[0]?.id !== user.id) return null;
   const day = won + SHERIFF_DELAY;
   return { day, submitted: (await store.get(mapKey(day))) !== undefined };
+};
+
+/**
+ * A closed day's riddle, laid open for a first walk: every landmark of the
+ * kind it starts at, and where the walker stands after each step.
+ */
+const guideOf = (map: SecretMap): { starts: number[]; corners: number[] } => {
+  const first = map.steps[0];
+  return {
+    starts:
+      first && first.t === 'start'
+        ? map.terrain.landmarks
+            .filter((l) => l.kind === first.kind)
+            .map((l) => l.cell)
+        : [],
+    corners: cornersOf(map.steps, map.terrain),
+  };
 };
 
 /** Signs on an open map, each with its author's record of honesty. */
@@ -284,16 +331,18 @@ const signsOn = async (
 };
 
 /**
- * What a surveyor reports. Their rope only reaches so deep: a rich plot reads
- * as "${SURVEY_DEPTH} or more", so a survey cannot tell the lode from a good vein.
+ * What a surveyor reports: the exact gold in one plot. It can confirm a
+ * riddle's answer, but it costs a claim, and the Mother Lode pays each finder
+ * no more than a good claim, so checking is a real trade.
  */
 const surveyReading = (
   cell: number,
   gold: number
-): { cell: number; gold: number; atLeast: boolean } =>
-  gold >= SURVEY_DEPTH
-    ? { cell, gold: SURVEY_DEPTH, atLeast: true }
-    : { cell, gold, atLeast: false };
+): { cell: number; gold: number; atLeast: boolean } => ({
+  cell,
+  gold,
+  atLeast: false,
+});
 
 const surveyOf = async (
   store: Store,
@@ -354,14 +403,21 @@ export const getState = async (
               id,
               name: pick.n,
               haul: haulFor(map.gold, counts, pick.p, map.lode),
+              t: pick.t ?? 0,
             }
           : null;
       })
       .filter(
-        (r): r is { id: string; name: string; haul: number } => r !== null
-      )
-      .sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
-    const board = [
+        (r): r is { id: string; name: string; haul: number; t: number } =>
+          r !== null
+      );
+    const board: {
+      id: string;
+      name: string;
+      haul: number;
+      t?: number;
+      town?: boolean;
+    }[] = [
       ...race,
       ...rivalsOf(map).map((r) => ({
         id: `town:${r.name}`,
@@ -369,17 +425,19 @@ export const getState = async (
         haul: haulFor(map.gold, counts, r.picks, map.lode),
         town: true,
       })),
-    ].sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
+    ].sort(byRank);
     const at = user ? board.findIndex((r) => r.id === user.id) : -1;
-    const me = board[at];
+    const mineAt = race.find((r) => r.id === user?.id)?.t ?? 0;
     standing = {
-      rank: me ? 1 + board.filter((r) => r.haul > me.haul).length : 0,
+      rank: at + 1,
       of: board.length,
-      tied: me ? board.filter((r) => r.haul === me.haul).length > 1 : false,
+      // Equal hauls go to the earlier filer, so no place is shared.
+      tied: false,
+      filed: 1 + race.filter((r) => r.id !== user?.id && r.t < mineAt).length,
       top: board
         .slice(0, 3)
         .map((r) =>
-          'town' in r
+          r.town
             ? { name: r.name, haul: r.haul, town: true }
             : { name: r.name, haul: r.haul }
         ),
@@ -401,7 +459,14 @@ export const getState = async (
     postDay: day,
     open: day === today,
     msLeft: msLeftIn(now),
-    map: toPublicMap(map),
+    // Tents count everyone filed so far, so the crowd can be read live.
+    map: {
+      ...toPublicMap(map),
+      ...crowdView(
+        map,
+        Object.values(all).map((v) => parsePick(v)?.p ?? [])
+      ),
+    },
     myPicks,
     crowd,
     myGold,
@@ -413,11 +478,28 @@ export const getState = async (
     yesterdayFinders: yesterday.counts[yesterdayMap.lode] ?? null,
     practiceMap:
       isNew && day === today && !iAmSheriff
-        ? toPublicMap(await getMap(store, today - 1))
+        ? {
+            ...toPublicMap(yesterdayMap),
+            ...crowdView(
+              yesterdayMap,
+              yesterday.entries.map((e) => e.picks)
+            ),
+            guide: guideOf(yesterdayMap),
+          }
         : null,
     players: Object.keys(all).length,
     duty: await dutyOf(store, user, today),
     iAmSheriff,
+    // The Sheriff drew this map, so their own traps are no secret to them.
+    myTraps:
+      iAmSheriff && day === today
+        ? (({ caught, solvers }) => ({ caught, solvers }))(
+            sheriffCatch(
+              map,
+              Object.values(all).map((v) => parsePick(v)?.p ?? [])
+            )
+          )
+        : null,
     signs: day === today ? await signsOn(store, user, day) : [],
     mySurvey,
     claimsNeeded: mySurvey ? CLAIMS_PER_DAY - 1 : CLAIMS_PER_DAY,
@@ -450,7 +532,7 @@ export const fileClaim = async (
     );
   }
 
-  const stored: StoredPick = { n: user.name, p: [...picks] };
+  const stored: StoredPick = { n: user.name, p: [...picks], t: now };
   const added = await store.hSetNX(
     picksKey(today),
     user.id,
@@ -466,34 +548,60 @@ export const fileClaim = async (
     last: String(today),
   });
   await store.hIncrBy(userKey(user.id), 'days', 1);
+  // Remember the place at filing, so the result can say whether it held.
+  const rank = (await getState(store, user, today, now)).standing?.rank ?? 0;
+  if (rank > 0)
+    await store.hSet(filedRankKey(today), { [user.id]: String(rank) });
   return { type: 'claim', picks: stored.p, streak };
 };
 
 const toReveal = (
   map: SecretMap,
   result: DayResult,
-  mine: { picks: number[]; haul: number; rank: number | null } | null,
+  mine: { picks: number[]; haul: number; id?: string } | null,
   practice: boolean,
   counts: number[]
 ): Reveal => {
   // The leaderboard: players and the named townsfolk, ranked together.
-  const board: LeaderRow[] = [
-    ...result.entries.map((e) => ({ name: e.name, haul: e.haul })),
+  const board: {
+    id: string;
+    name: string;
+    haul: number;
+    t?: number;
+    town?: boolean;
+  }[] = [
+    ...result.entries.map((e) => ({
+      id: e.id,
+      name: e.name,
+      haul: e.haul,
+      ...(e.t === undefined ? {} : { t: e.t }),
+    })),
     ...rivalsOf(map).map((r) => ({
+      id: `town:${r.name}`,
       name: r.name,
       haul: haulFor(map.gold, counts, r.picks, map.lode),
       town: true,
     })),
-  ].sort((a, b) => b.haul - a.haul || a.name.localeCompare(b.name));
-  const top = board.slice(0, 5);
-  // Equal hauls share a rank. In a practice dig the player is not on the
-  // board, so any equal haul there is a tie; on a real day one equal haul is
-  // the player's own.
+  ].sort(byRank);
+  const top: LeaderRow[] = board
+    .slice(0, 5)
+    .map((r) =>
+      r.town
+        ? { name: r.name, haul: r.haul, town: true }
+        : { name: r.name, haul: r.haul }
+    );
+  // On a real day the player is on the board, in strict order: equal hauls
+  // go to the earlier filer. A practice dig is not on the board, so it
+  // takes the place its haul would share.
+  const onBoard = mine?.id ? board.findIndex((r) => r.id === mine.id) : -1;
   const myRank =
-    mine === null ? null : 1 + board.filter((r) => r.haul > mine.haul).length;
+    mine === null
+      ? null
+      : onBoard >= 0
+        ? onBoard + 1
+        : 1 + board.filter((r) => r.haul > mine.haul).length;
   const tied =
-    mine !== null &&
-    board.filter((r) => r.haul === mine.haul).length > (practice ? 0 : 1);
+    mine !== null && onBoard < 0 && board.some((r) => r.haul === mine.haul);
   const winner = result.entries[0];
   // Counts about the day itself come from the day's real result, so every
   // screen (feed card, result card, news) tells the same story. A practice
@@ -525,7 +633,7 @@ const toReveal = (
         : sheriffTake(
             map,
             result.entries.map((e) => e.picks)
-          ),
+          ) + sheriffWage(result.entries.map((e) => e.haul)),
     nextSheriff:
       winner && !practice
         ? { name: winner.name, day: map.day + SHERIFF_DELAY }
@@ -542,8 +650,24 @@ const toReveal = (
     shared: false,
     mySheriff: null,
     mySurvey: null,
+    filedRank: null,
+    jumps: [],
+    sharers: [],
   };
 };
+
+/** The other players on each of a player's plots, for a closed day. */
+const sharersOf = (
+  result: DayResult,
+  picks: readonly number[],
+  userId: string
+): Reveal['sharers'] =>
+  picks.flatMap((cell) => {
+    const names = result.entries
+      .filter((e) => e.id !== userId && e.picks.includes(cell))
+      .map((e) => e.name);
+    return names.length > 0 ? [{ cell, names }] : [];
+  });
 
 /** Full truth about a finished day. Refused while the day is still open. */
 export const getReveal = async (
@@ -561,7 +685,7 @@ export const getReveal = async (
   const index = user ? result.entries.findIndex((e) => e.id === user.id) : -1;
   const entry = index >= 0 ? result.entries[index] : undefined;
   const mine = entry
-    ? { picks: entry.picks, haul: entry.haul, rank: index + 1 }
+    ? { picks: entry.picks, haul: entry.haul, id: entry.id }
     : null;
   if (!mine && user) {
     // A new player's practice dig was scored on this map: show it again.
@@ -571,7 +695,10 @@ export const getReveal = async (
       const counts = [...result.counts];
       for (const cell of picks) counts[cell] = (counts[cell] ?? 0) + 1;
       const haul = haulFor(map.gold, counts, picks, map.lode);
-      return toReveal(map, result, { picks, haul, rank: null }, true, counts);
+      return {
+        ...toReveal(map, result, { picks, haul }, true, counts),
+        sharers: sharersOf(result, picks, user.id),
+      };
     }
   }
   const shared = user
@@ -582,16 +709,49 @@ export const getReveal = async (
   if (user && (await store.get(sheriffIdKey(day))) === user.id) {
     const picks = result.entries.map((e) => e.picks);
     mySheriff = {
+      wage: sheriffWage(result.entries.map((e) => e.haul)),
       bounty: sheriffTake(map, picks),
       ...sheriffCatch(map, picks),
     };
   }
   const mySurvey = await surveyOf(store, user, day, map);
+  const filed = user
+    ? Number(await store.hGet(filedRankKey(day), user.id))
+    : NaN;
+  // Who filed on this player's plots after they did: the claim jumpers.
+  const jumps: Reveal['jumps'] = [];
+  if (mine && user) {
+    const all = Object.entries(await store.hGetAll(picksKey(day))).flatMap(
+      ([id, value]) => {
+        const pick = parsePick(value);
+        return pick ? [{ id, pick }] : [];
+      }
+    );
+    const mineAt = all.find((a) => a.id === user.id)?.pick.t;
+    if (mineAt !== undefined) {
+      for (const cell of mine.picks) {
+        const late = all
+          .filter(
+            (a) =>
+              a.id !== user.id &&
+              a.pick.p.includes(cell) &&
+              a.pick.t !== undefined &&
+              a.pick.t > mineAt
+          )
+          .sort((a, b) => (a.pick.t ?? 0) - (b.pick.t ?? 0));
+        if (late.length > 0)
+          jumps.push({ cell, names: late.map((a) => a.pick.n) });
+      }
+    }
+  }
   return {
     ...toReveal(map, result, mine, false, result.counts),
     mySurvey,
     shared,
     mySheriff,
+    filedRank: Number.isInteger(filed) && filed > 0 ? filed : null,
+    jumps,
+    sharers: mine && user ? sharersOf(result, mine.picks, user.id) : [],
   };
 };
 
@@ -641,12 +801,15 @@ export const shareFiled = async (
   if (!picks) throw new GameError('File your claims first.');
   if ((await store.hSetNX(sharedFiledKey(today), user.id, '1')) === 0)
     throw new GameError('You already shared today.');
-  const map = await getMap(store, today);
-  const text = filedShareText(
-    today,
-    picks.map((c) => map.gold[c] ?? 0),
-    picks.includes(map.lode)
-  );
+  const state = await getState(store, user, today, now);
+  const text = filedShareText({
+    day: today,
+    sheriff: state.map.sheriff,
+    gold: state.myGold ?? [],
+    crowd: state.crowd ?? [],
+    lode: state.myLode,
+    standing: state.standing,
+  });
   try {
     await comment(text, today);
   } catch (error) {
@@ -690,6 +853,36 @@ export const closeDay = async (
       ? `${result.entries.length} prospector${result.entries.length === 1 ? '' : 's'} dug. Richest: ${top}.`
       : 'No prospectors dug this map.',
   ];
+  // The Sheriff's work, credited by name: what their traps caught.
+  if (map.sheriff !== DEFAULT_SHERIFF) {
+    const catches = sheriffCatch(
+      map,
+      result.entries.map((e) => e.picks)
+    );
+    const best = [...catches.traps].sort((a, b) => b.caught - a.caught)[0];
+    lines.push(
+      '',
+      `Sheriff u/${map.sheriff} drew this map. Their traps caught ${catches.caught} claim${catches.caught === 1 ? '' : 's'}${
+        best && best.caught > 0
+          ? ` (the ${best.kind === 'fools' ? 'fool’s gold' : 'forged paper'} on ${plotLabel(best.cell)} caught ${best.caught})`
+          : ''
+      }. Sheriff's pay: ${sheriffWage(
+        result.entries.map((e) => e.haul)
+      )} gold in wages and ${sheriffTake(
+        map,
+        result.entries.map((e) => e.picks)
+      )} in bounties.`
+    );
+  }
+  // Signs that lied, by name: the town remembers.
+  const liars = (result.signs ?? []).filter((s) => !s.truthful).slice(0, 3);
+  if (liars.length > 0)
+    lines.push(
+      '',
+      `Liars' corner: ${liars
+        .map((s) => `${s.name} on ${plotLabel(s.cell)}`)
+        .join(', ')}.`
+    );
   if (winner)
     lines.push(
       '',
@@ -727,13 +920,11 @@ export const practiceDig = async (
       [`practice:${day}`]: JSON.stringify(stored),
     });
   }
-  return toReveal(
-    map,
-    result,
-    { picks: [...picks], haul, rank: null },
-    true,
-    counts
-  );
+  return {
+    ...toReveal(map, result, { picks: [...picks], haul }, true, counts),
+    // Who the player would have split each plot with: other people, at once.
+    sharers: sharersOf(result, picks, user?.id ?? ''),
+  };
 };
 
 // ---------------------------------------------------------------------------

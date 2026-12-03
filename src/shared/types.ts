@@ -87,6 +87,16 @@ export type PublicMap = {
    * a player stakes. Absent on maps that are only being drawn.
    */
   camps?: number[];
+  /** Diggers seen on each plot so far, beside the tents. */
+  diggers?: number[];
+  /** Named townsfolk who did not solve the riddle, and where they dig. */
+  rivals?: { name: string; picks: number[] }[];
+  /**
+   * Only on the practice map, whose day is closed: the landmarks the riddle
+   * could start at, and the corner after each step, so a first walk can be
+   * checked tap by tap.
+   */
+  guide?: { starts: number[]; corners: number[] };
 };
 
 /** The full truth. Never sent to a client while the day is open. */

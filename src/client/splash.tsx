@@ -16,6 +16,13 @@ import { MapView } from './MapView';
 import { riddleTease } from '../shared/riddle';
 import { mapBy } from './credit';
 
+/** 1st, 2nd, 3rd, 4th… */
+const place = (n: number): string => {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+};
+
 const open = (event: MouseEvent) => {
   try {
     requestExpandedMode(event, 'game');
@@ -36,7 +43,10 @@ export const Splash = () => {
   const label = !state
     ? 'Open the map'
     : !state.open
-      ? 'See how the dig went'
+      ? // A closed day's post: your own result, or for anyone else today's map.
+        state.myPicks
+        ? 'See how your dig went'
+        : 'Play today’s map'
       : state.myPicks
         ? 'View your claims'
         : 'Stake your claims';
@@ -77,9 +87,15 @@ export const Splash = () => {
         {state && state.open && (
           <p className="fine">
             {state.myPicks
-              ? state.myLode
-                ? 'You struck the Mother Lode. The split comes at midnight UTC.'
-                : 'Your claims are filed. The split comes at midnight UTC.'
+              ? `${
+                  state.myLode
+                    ? 'You struck the Mother Lode'
+                    : 'Your claims are filed'
+                }${
+                  state.standing && state.standing.rank > 0
+                    ? `: ${place(state.standing.rank)} so far. Will you hold it at midnight UTC?`
+                    : '. The split comes at midnight UTC.'
+                }`
               : state.me.streak > 0
                 ? `Your ${state.me.streak}-day streak is waiting.`
                 : state.yesterdayFinders === null

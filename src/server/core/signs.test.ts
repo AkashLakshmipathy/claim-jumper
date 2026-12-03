@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateMap, SURVEY_DEPTH } from '../../shared/map';
+import { generateMap } from '../../shared/map';
 import { PHRASES, signIsTrue } from '../../shared/signs';
 import {
   fileClaim,
@@ -28,10 +28,7 @@ describe('survey', () => {
     const map = generateMap(3);
     const res = await surveyPlot(store, ann, 3, 7, at(3));
     const gold = map.gold[7] ?? 0;
-    const reading =
-      gold >= SURVEY_DEPTH
-        ? { cell: 7, gold: SURVEY_DEPTH, atLeast: true }
-        : { cell: 7, gold, atLeast: false };
+    const reading = { cell: 7, gold, atLeast: false };
     expect(res).toEqual({ type: 'survey', ...reading });
 
     const state = await getState(store, ann, 3, at(3));

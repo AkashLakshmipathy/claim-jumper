@@ -318,8 +318,9 @@ describe('sheriff', () => {
     await fileClaim(store, bob, 5, [...design.fools, spare ?? 0], at(5));
     const reveal = await getReveal(store, bob, 5, at(6));
     expect(reveal.map.sheriff).toBe('ann');
-    // Two fooled claims at 5 each, plus 40 because nobody real found the lode.
-    expect(reveal.sheriffTake).toBe(50);
+    // Two fooled claims at 5 each, plus 40 because nobody real found the lode,
+    // plus the wage: the middle haul of the day's players, here Bob's own.
+    expect(reveal.sheriffTake).toBe(50 + (reveal.myHaul ?? 0));
     expect((await getReveal(store, bob, 3, at(6))).sheriffTake).toBeNull();
   });
 
@@ -393,6 +394,23 @@ describe('sheriff', () => {
 });
 
 describe('sharing and the Sheriff’s result', () => {
+  it('names the players who jumped a claim after it was filed', async () => {
+    const store = memoryStore();
+    // Bob files first, Ann after him: only Ann jumped a claim.
+    await fileClaim(store, bob, 3, [2, 4, 9], at(3, 8));
+    await fileClaim(store, ann, 3, [2, 5, 6], at(3, 20));
+    const early = await getReveal(store, bob, 3, at(4));
+    expect(early.jumps).toEqual([{ cell: 2, names: ['ann'] }]);
+    expect(early.filedRank).not.toBeNull();
+    expect((await getReveal(store, ann, 3, at(4))).jumps).toEqual([]);
+    // The share comment tells the same story, by name.
+    let posted = '';
+    await shareResult(store, bob, 3, at(4), async (text) => {
+      posted = text;
+    });
+    expect(posted).toContain('u/ann jumped');
+  });
+
   it('shares filed claims once, without naming a plot', async () => {
     const store = memoryStore();
     const posted: { text: string; day: number }[] = [];
@@ -434,7 +452,9 @@ describe('sharing and the Sheriff’s result', () => {
     );
     const mine = await getReveal(store, ann, 5, at(6));
     expect(mine.mySheriff?.caught).toBe(2);
-    expect(mine.mySheriff?.bounty).toBe(mine.sheriffTake);
+    expect((mine.mySheriff?.bounty ?? 0) + (mine.mySheriff?.wage ?? 0)).toBe(
+      mine.sheriffTake
+    );
     expect((await getReveal(store, bob, 5, at(6))).mySheriff).toBeNull();
   });
 
@@ -472,17 +492,19 @@ describe('the race so far', () => {
 });
 
 describe('ties', () => {
-  it('gives equal hauls the same rank and says they are tied', async () => {
+  it('gives equal hauls to whoever filed first', async () => {
     const store = memoryStore();
-    await fileClaim(store, ann, 3, [2, 4, 9], at(3));
-    await fileClaim(store, bob, 3, [9, 4, 2], at(3));
-    const a = await getState(store, ann, 3, at(3));
-    const b = await getState(store, bob, 3, at(3));
-    expect(a.standing?.rank).toBe(b.standing?.rank);
-    expect(a.standing?.tied).toBe(true);
+    // Same plots, so the same haul: Bob filed earlier and ranks higher.
+    await fileClaim(store, bob, 3, [9, 4, 2], at(3, 8));
+    await fileClaim(store, ann, 3, [2, 4, 9], at(3, 20));
+    const a = await getState(store, ann, 3, at(3, 21));
+    const b = await getState(store, bob, 3, at(3, 21));
+    expect(b.standing?.rank).toBe((a.standing?.rank ?? 0) - 1);
+    expect(b.standing?.filed).toBe(1);
+    expect(a.standing?.filed).toBe(2);
     const ra = await getReveal(store, ann, 3, at(4));
     const rb = await getReveal(store, bob, 3, at(4));
-    expect(ra.myRank).toBe(rb.myRank);
-    expect(ra.tied).toBe(true);
+    expect(rb.myRank).toBe((ra.myRank ?? 0) - 1);
+    expect(ra.tied).toBe(false);
   });
 });

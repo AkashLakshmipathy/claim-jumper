@@ -25,8 +25,15 @@ import type {
   StateResponse,
 } from '../shared/api';
 import { PHRASES } from '../shared/signs';
-import { LODE_MIN } from '../shared/map';
-import { CAMP_WORDS, LODE_SHARE_CAP, shareOf } from '../shared/scoring';
+import { LODE_MIN, randomDesign } from '../shared/map';
+import {
+  CAMP_WORDS,
+  FOOLED_BOUNTY,
+  LOCALS,
+  LODE_SHARE_CAP,
+  UNSOLVED_BOUNTY,
+  shareOf,
+} from '../shared/scoring';
 import {
   CLAIMS_PER_DAY,
   plotLabel,
@@ -34,8 +41,8 @@ import {
   type PublicPlot,
 } from '../shared/types';
 import { titleFor, toNextTitle } from '../shared/titles';
-import { filedShareText, shareText } from '../shared/share';
-import { GLOSSES } from '../shared/riddle';
+import { filedShareText, jumpLine, jumpOf, shareText } from '../shared/share';
+import { GLOSSES, verseShape } from '../shared/riddle';
 import {
   fetchDesk,
   fetchReveal,
@@ -48,6 +55,14 @@ import {
   postSurvey,
 } from './api';
 import { MapView, type Layer, type Plan } from './MapView';
+import {
+  DIG_MS,
+  DIG_START,
+  STAMP_AFTER,
+  stillMotion,
+  useCountUp,
+} from './count';
+import { playDig, setSound, soundOn, wakeSound, type DigSound } from './sound';
 import { BadgeSheet, MapKey, Sheet, Tutorial } from './Guide';
 import { mapBy } from './credit';
 import { SheriffEditor } from './SheriffEditor';
@@ -115,6 +130,27 @@ const markNewsSeen = (key: string): void => {
       localStorage.setItem(NEWS_KEY, [...seen, key].join(','));
   } catch {
     // Storage blocked: the hint shows again, which is harmless.
+  }
+};
+
+const RANK_KEY = 'claim-jumper:filed-rank:';
+
+/** The place a player held when they filed, kept to compare with the final split. */
+const rememberFiledRank = (day: number, rank: number): void => {
+  try {
+    if (localStorage.getItem(RANK_KEY + day) === null)
+      localStorage.setItem(RANK_KEY + day, String(rank));
+  } catch {
+    // Storage blocked: the comparison is simply not shown.
+  }
+};
+
+const filedRank = (day: number): number | null => {
+  try {
+    const raw = localStorage.getItem(RANK_KEY + day);
+    return raw === null ? null : Number(raw);
+  } catch {
+    return null;
   }
 };
 
@@ -267,19 +303,45 @@ const glossed = (line: string): ReactNode => {
   return parts;
 };
 
+/** Whether a media query holds, kept up to date as the window changes. */
+const useMedia = (query: string): boolean => {
+  const [hit, setHit] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setHit(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return hit;
+};
+
+/** A phone too short to show a whole riddle and a readable map together. */
+const SHORT_SCREEN = '(max-height: 699px) and (max-width: 759px)';
+
 const Riddle = ({
   lines,
   folded,
   notes,
+  tracing,
+  onTrace,
+  focus,
 }: {
   lines: string[];
   folded?: boolean;
+  /** Walking the riddle on the map: the switch's state, and how to flip it. */
+  tracing?: boolean;
+  onTrace?: (() => void) | undefined;
   /**
    * Plain-English notes on the frontier phrases, behind a switch: 'on' to
    * start with them shown (the practice dig), 'off' to leave the riddle
    * its bite. Absent: no switch.
    */
   notes?: 'on' | 'off';
+  /**
+   * A first walk, one beat at a time: only verse lines `from` up to `to` are
+   * shown, in a box of fixed height, so the map below never moves.
+   */
+  focus?: { from: number; to: number; label: string } | undefined;
 }) => {
   // On a wide screen there is room to keep the riddle in view beside the map.
   const [open, setOpen] = useState(
@@ -287,8 +349,23 @@ const Riddle = ({
   );
   const [walked, setWalked] = useState<number[]>([]);
   const [gloss, setGloss] = useState(notes === 'on');
+  const [all, setAll] = useState(false);
+  const short = useMedia(SHORT_SCREEN);
   const intro = lines[0]?.endsWith(':') ? lines[0] : null;
   const verse = intro ? lines.slice(1) : lines;
+  const every = verse.map((_, i) => i);
+  // On a short phone the riddle shows two lines at a time: the next two not
+  // yet struck off. The map keeps the room, and the riddle is worked through
+  // line by line.
+  const windowed = short && !all && !focus && !folded && verse.length > 3;
+  const unwalked = every.filter((i) => !walked.includes(i));
+  const shown = focus
+    ? every.filter((i) => i >= focus.from && i < focus.to)
+    : windowed
+      ? unwalked.length >= 2
+        ? unwalked.slice(0, 2)
+        : every.slice(-2)
+      : every;
   return (
     <section className="riddle">
       <div className="riddle-top">
@@ -298,8 +375,26 @@ const Riddle = ({
           aria-expanded={open}
         >
           <span>The riddle</span>
-          <span>{open ? 'tap a line to strike it off' : 'show'}</span>
+          <span className="riddle-hint">
+            {/* Beside the Trace switch there is no room for the strike-off hint. */}
+            {!open
+              ? 'show'
+              : focus
+                ? focus.label
+                : onTrace
+                  ? ''
+                  : 'tap a line to strike it off'}
+          </span>
         </button>
+        {onTrace && (
+          <button
+            className="notes-switch trace-switch"
+            aria-pressed={tracing ?? false}
+            onClick={onTrace}
+          >
+            Trace on map
+          </button>
+        )}
         {open && notes && (
           <button
             className="notes-switch"
@@ -312,21 +407,35 @@ const Riddle = ({
       </div>
       {open && (
         <>
-          {intro && <p className="riddle-intro">{intro}</p>}
-          <ol className="verse">
-            {verse.map((line, i) => (
+          {windowed || (short && all && !focus && !folded) ? (
+            <p className="riddle-intro window-bar">
+              <span>
+                {windowed
+                  ? `Lines ${(shown[0] ?? 0) + 1}–${(shown[1] ?? 0) + 1} of ${verse.length}. Tap a walked line for the next.`
+                  : `All ${verse.length} lines.`}
+              </span>
+              <button className="link" onClick={() => setAll(!all)}>
+                {windowed ? 'All lines' : 'Two at a time'}
+              </button>
+            </p>
+          ) : (
+            intro && !focus && <p className="riddle-intro">{intro}</p>
+          )}
+          <ol className={focus ? 'verse focus' : 'verse'}>
+            {shown.map((i) => (
               <li key={i}>
                 <button
-                  aria-pressed={walked.includes(i)}
-                  onClick={() =>
+                  aria-pressed={!focus && walked.includes(i)}
+                  onClick={() => {
+                    if (focus) return;
                     setWalked(
                       walked.includes(i)
                         ? walked.filter((w) => w !== i)
                         : [...walked, i]
-                    )
-                  }
+                    );
+                  }}
                 >
-                  {gloss ? glossed(line) : line}
+                  {gloss ? glossed(verse[i] ?? '') : (verse[i] ?? '')}
                 </button>
               </li>
             ))}
@@ -340,7 +449,9 @@ const Riddle = ({
 /** Who a rank is counted against, so "of 14" one day and "of 6" the next makes sense. */
 const FieldNote = ({ players, town }: { players: number; town: number }) => (
   <p className="fine field-note">
-    {players} player{players === 1 ? '' : 's'} and {town} named townsfolk
+    {players <= 1
+      ? `So far it is you against ${town} named townsfolk.`
+      : `You, ${players - 1} other player${players === 2 ? '' : 's'} and ${town} named townsfolk.`}
   </p>
 );
 
@@ -388,27 +499,6 @@ const Rows = ({
   </ol>
 );
 
-/** Count a number up from zero, after a short wait for the map to settle. */
-const useCountUp = (target: number, delay = 450, ms = 700): number => {
-  const still =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const [value, setValue] = useState(still ? target : 0);
-  useEffect(() => {
-    if (still) return;
-    let frame = 0;
-    const start = performance.now() + delay;
-    const tick = (now: number) => {
-      const p = Math.min(1, Math.max(0, (now - start) / ms));
-      setValue(Math.round(target * (1 - Math.pow(1 - p, 3))));
-      if (p < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target, delay, ms, still]);
-  return value;
-};
-
 const surveyReport = (survey: {
   cell: number;
   gold: number;
@@ -421,13 +511,30 @@ const surveyReport = (survey: {
 const evidence = (
   plot: PublicPlot | undefined,
   layers: boolean,
-  tents?: number
+  tents?: number,
+  diggers?: number
 ): string => {
   if (!plot) return '';
   const look = LOOK_WORDS[plot.look] ?? 'unknown ground';
   const camp =
-    tents === undefined ? '' : ` · ${CAMP_WORDS[tents] ?? 'no tents'}`;
+    diggers !== undefined
+      ? ` · ${diggers === 0 ? 'nobody' : diggers} digging`
+      : tents === undefined
+        ? ''
+        : ` · ${CAMP_WORDS[tents] ?? 'no tents'}`;
   return `${layers ? `${look} · assay ${plot.assayLo}–${plot.assayHi}` : look}${camp}`;
+};
+
+/** The named townsfolk digging a plot, as a short line, or ''. */
+const rivalsOn = (map: PublicMap, cell: number): string => {
+  const names = (map.rivals ?? [])
+    .filter((r) => r.picks.includes(cell))
+    .map((r) => r.name);
+  if (names.length === 0) return '';
+  const last = names[names.length - 1] ?? '';
+  const listed =
+    names.length === 1 ? last : `${names.slice(0, -1).join(', ')} and ${last}`;
+  return `${listed} ${names.length === 1 ? 'digs' : 'dig'} here.`;
 };
 
 /**
@@ -444,15 +551,60 @@ const coachTip = (
   // Kept short so every tip fits the same box and the map never jumps.
   if (picks === 0)
     return assayClue
-      ? 'Ends on the papers: walk it, tap Assays, then dig the neighbour whose ringed, ticked seal promises most. A red blot is forged.'
+      ? 'Walk the riddle with Trace on map, then tap Assays and dig the neighbour whose clean seal promises most.'
       : practice
-        ? 'A warm-up on yesterday’s map. Follow the riddle and tap the plot where it ends.'
-        : 'Follow the riddle across the map. Tap the plot where it ends.';
+        ? 'A warm-up on yesterday’s map. Tap Trace on map and walk the riddle to where it ends.'
+        : 'Tap Trace on map and walk the riddle turn by turn. Stake the plot where it ends.';
   if (picks === 1)
-    return 'Two more. Gold is split between diggers: tap Crowd to see the town’s tents, and pick a plot with few.';
+    return 'Two more. Gold is split between diggers: tap Crowd and pick plots where few dig.';
   if (picks < need)
-    return `One more. The lode pays each finder at most ${LODE_SHARE_CAP}, so this pick counts.`;
+    return 'One more. Your three shares add up, so this pick counts as much as the riddle.';
   return `Ready. Tap ${cta}. Tap a stake again to pull it.`;
+};
+
+/** What a free trace asks for next. */
+const traceTip = (corners: number, offLandmark: boolean): string =>
+  corners === 0
+    ? offLandmark
+      ? 'A riddle always begins at a landmark. Tap one.'
+      : 'Tap the landmark where the riddle begins.'
+    : 'Tap where each leg ends. Tap the end again to step back.';
+
+/**
+ * The coach's line during a first walk of the practice riddle, where every
+ * tap is checked: what to do next, a nudge after a miss, the answer after two.
+ */
+const guideTip = (
+  guide: { starts: number[]; corners: number[] },
+  at: number,
+  miss: { cell: number; n: number } | null,
+  papers: boolean
+): string => {
+  const want = guide.corners[at];
+  if (want === undefined)
+    return 'That is the whole walk. The Mother Lode lies where it ends: stake it.';
+  if (miss && miss.n >= 2)
+    return at === 0
+      ? `It starts at ${plotLabel(want)}, ringed on the map. Tap it.`
+      : `This line ends at ${plotLabel(want)}, ringed on the map. Tap it.`;
+  if (at === 0) {
+    if (!miss)
+      return guide.starts.length > 1
+        ? 'Yesterday’s riddle, a line at a time. Two ringed landmarks fit line one; line two says which. Tap it.'
+        : 'Yesterday’s riddle, a line at a time. Tap the ringed landmark it starts at.';
+    return guide.starts.includes(miss.cell)
+      ? 'That is its twin. The second line tells them apart: read it again.'
+      : 'The riddle starts at a ringed landmark. Tap one.';
+  }
+  if (papers && at === guide.corners.length - 1)
+    return miss
+      ? 'Not that one. A red blot is a forgery: take the clean seal with the biggest numbers.'
+      : 'Last line: tap Assays, then the neighbour (N, S, E or W) whose ringed, ticked paper promises most.';
+  if (miss)
+    return 'Not there. Check the direction and the count, then tap where the line ends.';
+  return at === 1
+    ? 'Good. Now walk the next line from there: tap the plot where it ends.'
+    : 'On you go. Tap the plot where this line ends.';
 };
 
 type StakingProps = {
@@ -478,12 +630,21 @@ type StakingProps = {
   survey: { cell: number; gold: number; atLeast: boolean } | null;
   /** Absent on the practice dig, and until a player has a few days behind them. */
   onSurvey?: ((cell: number) => void) | undefined;
+  /** Mark the surveyor link NEW until the player has used it once. */
+  surveyNew?: boolean;
   onFile: (picks: number[]) => void;
 };
 
-/** Days of play before the surveyor and signs appear, so a first visit stays simple. */
+/** A try-out of the Sheriff's desk draws for a day this far ahead. */
+const SHERIFF_AHEAD = 2;
+
+/** Days of play before the surveyor appears, so a first visit stays simple. */
 const SURVEY_AFTER = 2;
-const SIGNS_AFTER = 1;
+/**
+ * Signs come with the first real day: a sign is planted after filing, so it
+ * adds nothing to a first dig, and a new player meets other players at once.
+ */
+const SIGNS_AFTER = 0;
 
 /** Pick plots on a map. Used for both the practice dig and the real one. */
 const Staking = ({
@@ -501,18 +662,63 @@ const Staking = ({
   signs,
   survey,
   onSurvey,
+  surveyNew = false,
   onFile,
 }: StakingProps) => {
+  const shape = verseShape(map.riddle);
+  // A first walk is checked tap by tap. Only the practice map carries the
+  // answers, because its day is closed, and only a riddle whose verse has one
+  // line per step can be shown a line at a time.
+  const guide =
+    practice && map.guide && map.guide.corners.length === shape.legs + 1
+      ? map.guide
+      : undefined;
   const [picked, setPicked] = useState<number[]>([]);
   const [layer, setLayer] = useState<Layer>('ground');
   const [last, setLast] = useState<number | null>(null);
   const [surveying, setSurveying] = useState(false);
+  // The player's own walk of the riddle: the corners they tapped, in order.
+  // On a real day the game never draws the answer; the player does.
+  const [trace, setTrace] = useState<number[]>([]);
+  const [tracing, setTracing] = useState(coach && guide !== undefined);
+  const [walkOver, setWalkOver] = useState(false);
+  // The last tap that could not be taken, and how many in a row.
+  const [miss, setMiss] = useState<{ cell: number; n: number } | null>(null);
+  const traceEnd = trace[trace.length - 1];
+  // The checked walk lasts while the player still wants tips.
+  const guiding = coach && guide !== undefined && !walkOver;
+  const want = guiding && guide ? guide.corners[trace.length] : undefined;
 
   // A survey shrinks the day's claims, so drop any stake over the limit.
   const picks = picked.slice(0, need);
   const full = picks.length === need;
 
   const tap = (cell: number) => {
+    if (guiding) {
+      // The walk is done when no corner is left: only Stake remains.
+      if (want === undefined) return;
+      if (cell === want) {
+        setTrace([...trace, cell]);
+        setMiss(null);
+      } else {
+        setMiss({ cell, n: (miss?.n ?? 0) + 1 });
+      }
+      return;
+    }
+    if (tracing) {
+      // A riddle always begins at a landmark.
+      if (
+        trace.length === 0 &&
+        !map.terrain.landmarks.some((l) => l.cell === cell)
+      ) {
+        setMiss({ cell, n: 1 });
+        return;
+      }
+      setMiss(null);
+      // Tapping the end again steps back one leg.
+      setTrace(traceEnd === cell ? trace.slice(0, -1) : [...trace, cell]);
+      return;
+    }
     setLast(cell);
     if (surveying) return;
     setPicked(
@@ -524,11 +730,29 @@ const Staking = ({
     );
   };
 
+  // The trail's end can take a stake once the walk is whole.
+  const canStakeTrace =
+    tracing &&
+    trace.length > 1 &&
+    traceEnd !== undefined &&
+    !full &&
+    !picks.includes(traceEnd) &&
+    (!guiding || want === undefined);
+
+  const traceMarks = [
+    ...(traceEnd === undefined
+      ? []
+      : [{ cell: traceEnd, label: trace.length === 1 ? 'START' : 'END' }]),
+    ...(guiding && miss && miss.cell !== traceEnd
+      ? [{ cell: miss.cell, label: 'NOT HERE' }]
+      : []),
+  ];
   const plan: Plan | undefined = survey
     ? {
-        path: [],
+        path: trace,
         lode: null,
         marks: [
+          ...(tracing ? traceMarks : []).filter((m) => m.cell !== survey.cell),
           {
             cell: survey.cell,
             label: `${survey.gold}${survey.atLeast ? '+' : ''} gold`,
@@ -536,8 +760,38 @@ const Staking = ({
         ],
       }
     : surveying && last !== null
-      ? { path: [], lode: null, marks: [{ cell: last, label: 'SURVEY?' }] }
-      : undefined;
+      ? { path: trace, lode: null, marks: [{ cell: last, label: 'SURVEY?' }] }
+      : trace.length > 0 || traceMarks.length > 0
+        ? { path: trace, lode: null, marks: tracing ? traceMarks : [] }
+        : undefined;
+  // Rings on the map: where a first walk may start, or the answer after two misses.
+  const pulse =
+    guiding && guide && want !== undefined
+      ? miss && miss.n >= 2
+        ? [want]
+        : trace.length === 0
+          ? guide.starts
+          : []
+      : [];
+
+  // Which lines of the verse the checked walk shows: the start, then one leg
+  // at a time, then the closing line.
+  const beat = Math.min(trace.length, shape.legs + 1);
+  const focus = !guiding
+    ? undefined
+    : beat === 0
+      ? { from: 0, to: shape.start, label: `line 1 of ${shape.legs + 1}` }
+      : beat <= shape.legs
+        ? {
+            from: shape.start + beat - 1,
+            to: shape.start + beat,
+            label: `line ${beat + 1} of ${shape.legs + 1}`,
+          }
+        : {
+            from: shape.start + shape.legs,
+            to: shape.start + shape.legs + 1,
+            label: 'the end of the trail',
+          };
 
   const rows: Row[] = Array.from({ length: need }, (_, i): Row => {
     const cell = picks[i];
@@ -551,7 +805,12 @@ const Staking = ({
       : {
           key: `plot-${cell}`,
           plot: plotLabel(cell),
-          main: evidence(map.plots[cell], layers, map.camps?.[cell]),
+          main: evidence(
+            map.plots[cell],
+            layers,
+            map.camps?.[cell],
+            map.diggers?.[cell]
+          ),
           tone: 'filled',
           onPull: () => setPicked(picks.filter((p) => p !== cell)),
         };
@@ -562,7 +821,26 @@ const Staking = ({
 
   return (
     <>
-      <Riddle lines={map.riddle} notes={gloss ? 'on' : 'off'} />
+      <Riddle
+        // Once a first walk is done the riddle has done its work: it folds
+        // away, and the map keeps the room for the other two claims.
+        key={guide && walkOver ? 'walked' : 'riddle'}
+        folded={guide !== undefined && walkOver}
+        lines={map.riddle}
+        notes={gloss ? 'on' : 'off'}
+        tracing={tracing}
+        focus={focus}
+        onTrace={
+          guiding
+            ? undefined
+            : () => {
+                setTracing(!tracing);
+                setSurveying(false);
+                setLast(null);
+                setMiss(null);
+              }
+        }
+      />
       <div className="map-wrap">
         <MapView
           map={map}
@@ -571,6 +849,7 @@ const Staking = ({
           onTap={tap}
           signs={signs}
           plan={plan}
+          pulse={pulse}
           onSignTap={setLast}
         />
       </div>
@@ -578,7 +857,11 @@ const Staking = ({
       {coach && !surveying && (
         <p className="coach" aria-live="polite">
           <span>
-            {coachTip(picks.length, need, cta, practice, map.assayClue)}
+            {guiding && guide
+              ? guideTip(guide, trace.length, miss, map.assayClue)
+              : tracing
+                ? traceTip(trace.length, miss !== null)
+                : coachTip(picks.length, need, cta, practice, map.assayClue)}
           </span>
           <button className="link" onClick={onCoachDone}>
             No more tips
@@ -601,32 +884,54 @@ const Staking = ({
 
       {surveying ? (
         <div className="note ask" aria-live="polite">
-          {last === null ? (
-            <span>
-              Tap the plot to survey. You learn its gold, and stake one claim
-              fewer.
-            </span>
-          ) : (
-            <span>
-              Survey plot {plotLabel(last)}? You will stake {need - 1} claims
-              today instead of {need}.
-            </span>
-          )}
+          <span>
+            {last === null
+              ? 'Tap the plot to survey. You learn its gold, and stake one claim fewer.'
+              : `Survey plot ${plotLabel(last)}? You will stake ${need - 1} claims today instead of ${need}.`}{' '}
+            <button
+              className="link"
+              onClick={() => {
+                setSurveying(false);
+                setLast(null);
+              }}
+            >
+              Cancel
+            </button>
+          </span>
+        </div>
+      ) : tracing ? (
+        <div className="note ask" aria-live="polite">
+          <span>
+            {!coach && `${traceTip(trace.length, miss !== null)} `}
+            {!guiding && trace.length > 0 && (
+              <button
+                className="link"
+                onClick={() => {
+                  setTrace([]);
+                  setMiss(null);
+                }}
+              >
+                Clear the trail
+              </button>
+            )}
+          </span>
         </div>
       ) : (
         <p className="note" aria-live="polite">
-          {surveyLine && <span className="report">{surveyLine}</span>}
           {last === null ? (
             layer === 'crowd' ? (
               <span>
-                Tents are the townsfolk’s.{' '}
                 {filers === undefined
-                  ? 'Players'
-                  : `${filers} player${filers === 1 ? ' has' : 's have'} filed today; they`}{' '}
-                and riddle solvers pitch none, and show up at the split.
+                  ? 'Diggers on each plot so far.'
+                  : filers === 0
+                    ? 'Townsfolk on each plot so far; players join as they file.'
+                    : `Diggers on each plot so far: townsfolk and ${filers === 1 ? 'one player' : `${filers} players`}.`}{' '}
+                The Mother Lode’s own work by night and pitch no tents.
               </span>
+            ) : surveyLine ? (
+              <span className="report">{surveyLine}</span>
             ) : (
-              !coach && !surveyLine && <span>{hint}</span>
+              !coach && <span>{hint}</span>
             )
           ) : blocked ? (
             <span>
@@ -634,9 +939,20 @@ const Staking = ({
             </span>
           ) : (
             <>
-              <span className="only-compact">
-                {plotLabel(last)}:{' '}
-                {evidence(map.plots[last], layers, map.camps?.[last])}
+              <span>
+                <span className="only-compact">
+                  {plotLabel(last)}:{' '}
+                  {evidence(
+                    map.plots[last],
+                    layers,
+                    map.camps?.[last],
+                    map.diggers?.[last]
+                  )}
+                  .{' '}
+                </span>
+                {rivalsOn(map, last) && (
+                  <em className="rivals">{rivalsOn(map, last)}</em>
+                )}
               </span>
               <SignLines signs={signs} cell={last} />
             </>
@@ -645,71 +961,82 @@ const Staking = ({
       )}
 
       <footer className="controls">
-        {surveying ? (
-          // While surveying, the footer holds the survey's own two buttons.
-          <>
+        {(layers || map.camps) && (
+          <div
+            className="seg"
+            role="group"
+            aria-label="Evidence shown on the map"
+          >
             <button
-              className="cta ghost"
-              onClick={() => {
-                setSurveying(false);
-                setLast(null);
-              }}
+              aria-pressed={layer === 'ground'}
+              onClick={() => setLayer('ground')}
             >
-              Cancel
+              Ground
             </button>
-            <button
-              className="cta"
-              disabled={busy || last === null || !onSurvey}
-              onClick={() => {
-                if (last === null || !onSurvey) return;
-                onSurvey(last);
-                setSurveying(false);
-                setLast(null);
-              }}
-            >
-              {last === null ? 'Pick a plot' : `Survey ${plotLabel(last)}`}
-            </button>
-          </>
-        ) : (
-          <>
-            {(layers || map.camps) && (
-              <div
-                className="seg"
-                role="group"
-                aria-label="Evidence shown on the map"
+            {layers && (
+              <button
+                aria-pressed={layer === 'assay'}
+                onClick={() => setLayer('assay')}
               >
-                <button
-                  aria-pressed={layer === 'ground'}
-                  onClick={() => setLayer('ground')}
-                >
-                  Ground
-                </button>
-                {layers && (
-                  <button
-                    aria-pressed={layer === 'assay'}
-                    onClick={() => setLayer('assay')}
-                  >
-                    Assays
-                  </button>
-                )}
-                {map.camps && (
-                  <button
-                    aria-pressed={layer === 'crowd'}
-                    onClick={() => setLayer('crowd')}
-                  >
-                    Crowd
-                  </button>
-                )}
-              </div>
+                Assays
+              </button>
             )}
-            <button
-              className={full ? 'cta ready' : 'cta'}
-              disabled={!full || busy}
-              onClick={() => onFile(picks)}
-            >
-              {full ? cta : `Stake ${need - picks.length} more`}
-            </button>
-          </>
+            {map.camps && (
+              <button
+                aria-pressed={layer === 'crowd'}
+                onClick={() => setLayer('crowd')}
+              >
+                Crowd
+              </button>
+            )}
+          </div>
+        )}
+        {surveying ? (
+          // While surveying, the button sends the surveyor; the evidence
+          // switch stays, so the plot can be chosen by its papers.
+          <button
+            className="cta"
+            disabled={busy || last === null || !onSurvey}
+            onClick={() => {
+              if (last === null || !onSurvey) return;
+              onSurvey(last);
+              setSurveying(false);
+              setLast(null);
+            }}
+          >
+            {last === null ? 'Pick a plot' : `Survey ${plotLabel(last)}`}
+          </button>
+        ) : tracing ? (
+          // While tracing, the button ends the walk: with a stake where
+          // the trail ends, or without.
+          <button
+            className={canStakeTrace ? 'cta ready' : 'cta'}
+            disabled={guiding && !canStakeTrace}
+            onClick={() => {
+              if (canStakeTrace && traceEnd !== undefined)
+                setPicked([...picks, traceEnd]);
+              setTracing(false);
+              setWalkOver(true);
+              setMiss(null);
+            }}
+          >
+            {canStakeTrace && traceEnd !== undefined
+              ? `Stake ${plotLabel(traceEnd)}`
+              : guiding
+                ? 'Walk the riddle'
+                : 'Done'}
+          </button>
+        ) : (
+          <button
+            className={full ? 'cta ready' : 'cta'}
+            disabled={!full || busy}
+            onClick={() => {
+              wakeSound();
+              onFile(picks);
+            }}
+          >
+            {full ? cta : `Stake ${need - picks.length} more`}
+          </button>
         )}
       </footer>
       {onSurvey && !survey && !surveying && (
@@ -717,9 +1044,12 @@ const Staking = ({
           className="link under"
           onClick={() => {
             setLast(null);
+            setTracing(false);
+            setMiss(null);
             setSurveying(true);
           }}
         >
+          {surveyNew && <span className="new-tag">New</span>}
           Send a surveyor instead of one claim
         </button>
       )}
@@ -753,7 +1083,13 @@ const Filed = ({
 }: FiledProps) => {
   const [cell, setCell] = useState<number | null>(null);
   const [phrase, setPhrase] = useState(0);
+  const [how, setHow] = useState(false);
   const chipsRef = useRef<HTMLDivElement>(null);
+  // Remember the place at filing: tomorrow's result says whether it held.
+  const rankNow = state.standing?.rank ?? 0;
+  useEffect(() => {
+    if (rankNow > 0) rememberFiledRank(state.map.day, rankNow);
+  }, [rankNow, state.map.day]);
   // The sign choices open under the map: bring them clear of the buttons.
   useEffect(() => {
     if (cell !== null)
@@ -778,6 +1114,37 @@ const Filed = ({
     gold: gold[i] ?? 0,
     lode: isLode(i),
   }));
+  // On a fresh filing the share counts up as the last plot is dug.
+  const counted = useCountUp(
+    share,
+    DIG_START + DIG_MS * picks.length,
+    fresh ? 600 : 0
+  );
+  const shownShare = fresh ? counted : share;
+  const [sound, setSoundOn] = useState(soundOn);
+  // The dig can be heard: a knock for each plot, a ring for gold, the stamp.
+  const digSounds: DigSound[] = fresh
+    ? [
+        ...found.flatMap((plot, i): DigSound[] => {
+          const at = DIG_START + i * DIG_MS;
+          return plot.gold > 0
+            ? [
+                { at, kind: 'dig' },
+                { at: at + 150, kind: plot.lode ? 'lode' : 'gold' },
+              ]
+            : [{ at, kind: 'dig' }];
+        }),
+        {
+          at: DIG_START + found.length * DIG_MS + STAMP_AFTER,
+          kind: 'stamp',
+        },
+      ]
+    : [];
+  const digKey = JSON.stringify(digSounds);
+  useEffect(() => {
+    const sounds: DigSound[] = JSON.parse(digKey);
+    if (sounds.length > 0 && !stillMotion()) playDig(sounds);
+  }, [digKey]);
   // The split as it stands, worked out in the open: gold, divided by
   // everyone on the plot so far, is your share. The cap shows where it bites.
   const rows: Row[] = picks.map((c, i) => {
@@ -798,11 +1165,7 @@ const Filed = ({
               &divide; {n} <span className="muted">so far</span>
             </>
           )}
-          {capped
-            ? ` · finder’s cap ${LODE_SHARE_CAP}`
-            : lode
-              ? ' · Mother Lode'
-              : ''}
+          {capped ? ` · cap ${LODE_SHARE_CAP}` : lode ? ' · Mother Lode' : ''}
         </>
       ),
       aside: <strong>{shareOf(g, n, lode)}</strong>,
@@ -821,9 +1184,10 @@ const Filed = ({
           signs={canSign ? state.signs : []}
           onTap={canSign ? setCell : undefined}
           found={found}
+          digging={fresh}
         />
       </div>
-      <section className={fresh ? 'card' : 'card still'}>
+      <section className={fresh ? 'card dug' : 'card still'}>
         <span className="stamp" aria-hidden="true">
           Filed
         </span>
@@ -832,54 +1196,84 @@ const Filed = ({
             ? 'Mother Lode!'
             : total === 0
               ? 'Bare rock'
-              : `${total} gold struck`}
+              : `${shownShare} gold so far`}
         </p>
         <p className="fine">
           {state.myLode
             ? 'You read the riddle right.'
-            : 'No Mother Lode under these three. The riddle’s trail is drawn at midnight.'}
+            : 'No Mother Lode under these three.'}
         </p>
         <Rows rows={rows} />
         {state.mySurvey && (
           <p className="fine report">{surveyReport(state.mySurvey)}</p>
         )}
         {state.standing && state.standing.rank > 0 && (
-          <>
+          <div className="race">
             <p className="line standing">
               <span>
                 If the dig closed now:{' '}
-                <strong>
-                  {state.standing.tied ? 'tied ' : ''}
-                  {ordinal(state.standing.rank)}
-                </strong>{' '}
-                of {state.standing.of}
+                <strong>{ordinal(state.standing.rank)}</strong> of{' '}
+                {state.standing.of}
               </span>
             </p>
-            <FieldNote
-              players={state.players}
-              town={state.standing.of - state.players}
-            />
             {state.standing.of > 1 && (
               <p className="fine podium">
                 {state.standing.top.map((row, i) => (
                   <span key={row.name}>
-                    {['🥇', '🥈', '🥉'][i]}{' '}
+                    <b className={`medal m${i + 1}`}>{i + 1}</b>{' '}
                     {row.name === state.me.username ? 'you' : who(row)}{' '}
                     {row.haul}
                   </span>
                 ))}
               </p>
             )}
-          </>
+          </div>
         )}
-        <p className="fine">
-          Your share so far: <strong>{share} gold</strong>. Shares shrink as
-          more diggers join before the split at midnight UTC, in{' '}
-          {countdown(state.msLeft)}.
+        <p className="pills">
+          <span>Split at midnight UTC, in {countdown(state.msLeft)}</span>
+          {state.standing && state.standing.filed > 0 && (
+            <span>Filed {ordinal(state.standing.filed)} today</span>
+          )}
         </p>
-        <button className="link teaser" onClick={onBadge}>
-          &#9733; Richest at midnight draws a map for the whole town. See how
+        <button
+          className="link"
+          aria-expanded={how}
+          onClick={() => setHow(!how)}
+        >
+          {how ? 'Hide' : 'How the split works'}
         </button>
+        {how && (
+          <div className="details">
+            <p className="fine">
+              {total} gold lies under your plots; your share so far is{' '}
+              <strong>{share}</strong>. A plot&rsquo;s gold is split between
+              everyone who digs it, so shares shrink as more diggers join before
+              midnight UTC. The Mother Lode pays each finder at most{' '}
+              {LODE_SHARE_CAP}. Equal hauls go to whoever filed first.
+            </p>
+            {state.standing && (
+              <FieldNote
+                players={state.players}
+                town={state.standing.of - state.players}
+              />
+            )}
+            <button
+              className="link"
+              aria-pressed={sound}
+              onClick={() => {
+                setSound(!sound);
+                setSoundOn(!sound);
+              }}
+            >
+              Sound: {sound ? 'on' : 'off'}
+            </button>
+          </div>
+        )}
+        {!state.duty && (
+          <button className="link teaser" onClick={onBadge}>
+            &#9733; Richest at midnight draws a map for the town. Try the desk
+          </button>
+        )}
         {canSign &&
           (mine ? (
             <p className="fine">
@@ -888,8 +1282,7 @@ const Filed = ({
             </p>
           ) : cell === null ? (
             <p className="fine">
-              Tap a plot to plant one sign for later diggers. Truth or lie: your
-              name is on it.
+              Tap a plot to plant a sign. Truth or lie: your name is on it.
             </p>
           ) : (
             <>
@@ -948,6 +1341,8 @@ type RevealProps = {
   /** Straight after the practice dig: keep the card about the dig alone. */
   justPractised: boolean;
   busy: boolean;
+  /** The viewer's username, to pick out their own sign and their own win. */
+  me: string | null;
   onShare: () => void;
   onBadge: () => void;
 };
@@ -956,7 +1351,7 @@ type RevealProps = {
 const finderLine = (reveal: Reveal): string => {
   const locals = Math.max(0, reveal.solved - reveal.finders);
   const players = `${reveal.finders} player${reveal.finders === 1 ? '' : 's'}`;
-  const town = `${locals} local${locals === 1 ? '' : 's'}`;
+  const town = locals === 1 ? 'one of the townsfolk' : `${locals} townsfolk`;
   const who =
     reveal.finders > 0 && locals > 0
       ? `${players} and ${town}`
@@ -965,11 +1360,10 @@ const finderLine = (reveal: Reveal): string => {
         : locals > 0
           ? town
           : 'nobody';
-  const you =
-    reveal.practice && reveal.myPicks?.includes(reveal.map.lode)
-      ? ', and you on practice'
-      : '';
-  return `Lode at ${plotLabel(reveal.map.lode)}, found by ${who}${you}`;
+  const at = plotLabel(reveal.map.lode);
+  if (reveal.practice && reveal.myPicks?.includes(reveal.map.lode))
+    return `You found the Mother Lode at ${at}, and so did ${who}.`;
+  return `The Mother Lode was under ${at}, found by ${who}.`;
 };
 
 /** One-glance result: haul, rank, and the split worked out plot by plot. */
@@ -980,6 +1374,7 @@ const RevealView = ({
   showSigns,
   justPractised,
   busy,
+  me,
   onShare,
   onBadge,
 }: RevealProps) => {
@@ -990,7 +1385,49 @@ const RevealView = ({
     !reveal.practice && (myHaul !== null || sheriff !== null) && !reveal.shared;
   const next = toNextTitle(gold);
   const foundLode = myPicks?.includes(map.lode) ?? false;
-  const shownHaul = useCountUp(sheriff ? sheriff.bounty : (myHaul ?? 0));
+  const shownHaul = useCountUp(
+    sheriff ? sheriff.wage + sheriff.bounty : (myHaul ?? 0)
+  );
+  // The day's story, told first: did the place held at filing survive the
+  // late diggers? "Jumped" only when someone really dug this player's plot.
+  const before = reveal.practice
+    ? null
+    : (reveal.filedRank ?? filedRank(reveal.day));
+  const jump = reveal.practice ? null : jumpOf(reveal);
+  const story =
+    before === null || myRank === null || sheriff
+      ? null
+      : myRank === before
+        ? { text: `Held ${ordinal(myRank)}`, down: false }
+        : myRank < before
+          ? {
+              text: `Climbed: ${ordinal(before)} → ${ordinal(myRank)}`,
+              down: false,
+            }
+          : {
+              text: `${jump ? 'Jumped' : 'Slipped'}: ${ordinal(before)} → ${ordinal(myRank)}`,
+              down: true,
+            };
+  // Under it, the people: who jumped the claim, or who shared a plot.
+  const beside = [...reveal.sharers].sort(
+    (a, b) => b.names.length - a.names.length
+  )[0];
+  const grudge = jump
+    ? jumpLine(reveal, 'you')
+    : beside && beside.names[0] !== undefined
+      ? `u/${beside.names[0]}${beside.names.length > 1 ? ` and ${beside.names.length - 1} more` : ''} dug ${plotLabel(beside.cell)} beside you.`
+      : '';
+  // One line of news that is about this player.
+  const mySign = me ? signs.find((s) => s.name === me) : undefined;
+  const news = sheriff
+    ? ''
+    : mySign && showSigns
+      ? `Your sign on ${plotLabel(mySign.cell)}, ${mySign.truthful ? 'the truth' : 'a lie'}, drew ${mySign.dug === 0 ? 'nobody' : `${mySign.dug} digger${mySign.dug === 1 ? '' : 's'}`}.`
+      : reveal.nextSheriff
+        ? reveal.nextSheriff.name === me
+          ? `You struck richest: you draw the map for Day ${reveal.nextSheriff.day}.`
+          : `u/${reveal.nextSheriff.name} struck richest and may draw Day ${reveal.nextSheriff.day}.`
+        : '';
   // Lies first: they are the news.
   const shown = [...signs]
     .sort((a, b) => Number(a.truthful) - Number(b.truthful) || b.dug - a.dug)
@@ -1006,8 +1443,8 @@ const RevealView = ({
       plot: plotLabel(c),
       main: (
         <>
-          <strong>{g}</strong> gold &divide; {n} digger{n === 1 ? '' : 's'}
-          {capped ? ` · finder’s cap` : ''}
+          <strong>{g}</strong> gold &divide; {n}
+          {capped ? ` · cap ${LODE_SHARE_CAP}` : ` digger${n === 1 ? '' : 's'}`}
         </>
       ),
       aside: <strong>{shareOf(g, n, lode)}</strong>,
@@ -1023,12 +1460,25 @@ const RevealView = ({
           layer="ground"
           picks={myPicks ?? []}
           truth={{ map, counts }}
+          pulse={jump ? [jump.cell] : []}
+          plan={
+            sheriff
+              ? {
+                  path: [],
+                  lode: null,
+                  marks: sheriff.traps.map((t) => ({
+                    cell: t.cell,
+                    label: `${t.kind === 'fools' ? 'FOOL' : 'FAKE'} ×${t.caught}`,
+                  })),
+                }
+              : undefined
+          }
         />
       </div>
       <section className="card">
         {sheriff ? (
           <>
-            <p className="big lode shine">&#9733; +{shownHaul} bounty</p>
+            <p className="big lode shine">&#9733; +{shownHaul} gold</p>
             <p className="line">
               <span>
                 Your traps caught {sheriff.caught} claim
@@ -1040,35 +1490,66 @@ const RevealView = ({
                   : `${sheriff.solvers} player${sheriff.solvers === 1 ? '' : 's'} solved your riddle`}
               </span>
             </p>
+            <ul className="verdicts">
+              <li>
+                Sheriff&rsquo;s wage, the day&rsquo;s middle haul: +
+                {sheriff.wage} gold.
+              </li>
+              {sheriff.traps.map((t) => (
+                <li key={t.cell}>
+                  Your {t.kind === 'fools' ? 'fool’s gold' : 'forged paper'} on{' '}
+                  {plotLabel(t.cell)}{' '}
+                  {t.caught === 0
+                    ? 'caught nobody.'
+                    : `caught ${t.caught} claim${t.caught === 1 ? '' : 's'}: +${t.caught * FOOLED_BOUNTY} gold.`}
+                </li>
+              ))}
+              {sheriff.solvers === 0 && sheriff.bounty > 0 && (
+                <li>Nobody solved your riddle: +{UNSOLVED_BOUNTY} gold.</li>
+              )}
+            </ul>
           </>
         ) : myHaul !== null ? (
           <>
-            <p className={foundLode ? 'big lode shine' : 'big'}>
-              {shownHaul} gold{foundLode ? ' · Mother Lode!' : ''}
-            </p>
+            {story ? (
+              <>
+                <p className={story.down ? 'big jumped' : 'big lode'}>
+                  {story.text}
+                </p>
+                <p className="line standing">
+                  <span>
+                    <strong>{shownHaul}</strong> gold
+                    {foundLode ? ' · Mother Lode!' : ''} &middot;{' '}
+                    {ordinal(myRank ?? 0)} of {reveal.field}
+                  </span>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className={foundLode ? 'big lode shine' : 'big'}>
+                  {shownHaul} gold{foundLode ? ' · Mother Lode!' : ''}
+                </p>
+                {myRank !== null && (
+                  <p className="line standing">
+                    <span>
+                      {reveal.practice ? 'You’d have placed ' : 'You placed '}
+                      <strong>
+                        {reveal.tied ? 'tied ' : ''}
+                        {ordinal(myRank)}
+                      </strong>{' '}
+                      of {reveal.field}
+                    </span>
+                  </p>
+                )}
+              </>
+            )}
+            {grudge && <p className="fine jumped">{grudge}</p>}
             <Rows rows={rows} />
-            {myRank !== null && (
-              <p className="line standing">
-                <span>
-                  {reveal.practice ? 'You’d have placed ' : 'You placed '}
-                  <strong>
-                    {reveal.tied ? 'tied ' : ''}
-                    {ordinal(myRank)}
-                  </strong>{' '}
-                  of {reveal.field}
-                </span>
-              </p>
-            )}
-            {myRank !== null && (
-              <FieldNote
-                players={reveal.players + (reveal.practice ? 1 : 0)}
-                town={reveal.field - reveal.players - (reveal.practice ? 1 : 0)}
-              />
-            )}
+            {news && <p className="fine news">{news}</p>}
             {justPractised && (
               <button className="link teaser" onClick={onBadge}>
-                &#9733; Win a real day and you draw tomorrow&rsquo;s map. See
-                how
+                &#9733; Win a real day and you draw a later day&rsquo;s map. Try
+                the desk
               </button>
             )}
           </>
@@ -1090,6 +1571,16 @@ const RevealView = ({
         )}
         {details && (
           <div className="details">
+            {myRank !== null && (
+              <FieldNote
+                players={reveal.players}
+                town={reveal.field - reveal.players}
+              />
+            )}
+            <p className="fine">
+              The Mother Lode pays each finder at most {LODE_SHARE_CAP}. Equal
+              hauls go to whoever filed first.
+            </p>
             <p className="fine">
               <strong>{titleFor(gold)}</strong> &middot; {gold} gold lifetime
               {next ? ` · ${next.need} to ${next.name}` : ''}
@@ -1098,8 +1589,8 @@ const RevealView = ({
             {reveal.sheriffTake !== null && !sheriff && (
               <p className="fine">
                 Sheriff u/{map.sheriff} earned{' '}
-                <strong>{reveal.sheriffTake}</strong> gold in bounties for this
-                map.
+                <strong>{reveal.sheriffTake}</strong> gold in wages and bounties
+                for this map.
               </p>
             )}
             {reveal.nextSheriff && (
@@ -1164,7 +1655,7 @@ type Screen =
   | { at: 'stake' }
   | { at: 'filed'; fresh?: boolean }
   | { at: 'badge' }
-  | { at: 'desk'; desk: DeskResponse; back: Screen }
+  | { at: 'desk'; desk: DeskResponse; back: Screen; tryout?: boolean }
   | {
       at: 'reveal';
       reveal: Reveal;
@@ -1179,6 +1670,10 @@ export const App = () => {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [newsShown, setNewsShown] = useState<string | null>(null);
+  // NEW on the surveyor's link, for the first visit that shows it.
+  const [surveyNew] = useState(() => !newsSeen('surveyor'));
+  // The screen the Sheriff came back to after posting: it says so there, once.
+  const [postedOn, setPostedOn] = useState<Screen | null>(null);
   const [sheet, setSheet] = useState<'tutorial' | 'key' | 'badge' | null>(null);
   // A comment is only posted after the player has read it.
   const [preview, setPreview] = useState<{
@@ -1264,6 +1759,12 @@ export const App = () => {
   useEffect(() => {
     if (newsShown) markNewsSeen(newsShown);
   }, [newsShown]);
+  // So does the surveyor's tag, which sits on its own link.
+  const surveyOnScreen =
+    screen.at === 'stake' && (state?.me.days ?? 0) >= SURVEY_AFTER;
+  useEffect(() => {
+    if (surveyOnScreen) markNewsSeen('surveyor');
+  }, [surveyOnScreen]);
 
   useEffect(() => {
     if (!toast) return;
@@ -1333,17 +1834,11 @@ export const App = () => {
       ],
       [
         'signs',
-        // Signs on the map to read, or the day a player may plant their own.
-        me.days >= SIGNS_AFTER &&
-          (state.signs.length > 0 || me.days > SIGNS_AFTER),
+        // From the day a player can plant their own sign once they file.
+        me.days >= SIGNS_AFTER,
         state.signs.length > 0
-          ? 'Signs from other players. Tap a board to read it. They may lie.'
-          : 'Signs. After you file, plant one on any plot for the next diggers. Truth or lie: your honesty is on record.',
-      ],
-      [
-        'surveyor',
-        me.days >= SURVEY_AFTER && !state.mySurvey,
-        'The surveyor. Trade one claim to learn a plot’s gold: see the link below.',
+          ? 'Signs. Tap a board to read another player’s sign; they may lie. After you file today, plant your own.'
+          : 'Signs. After you file today, plant one on any plot for the next diggers. Truth or lie: your honesty is on record.',
       ],
     ] as const
   ).find(
@@ -1369,7 +1864,10 @@ export const App = () => {
   const showEdit =
     duty !== null &&
     duty.submitted &&
+    postedOn !== screen &&
     (screen.at === 'filed' || screen.at === 'badge' || screen.at === 'stake');
+  // Straight after posting, the top banner says it went up, in place of the ask.
+  const showPosted = duty !== null && duty.submitted && postedOn === screen;
 
   return (
     <main className="shell">
@@ -1379,6 +1877,12 @@ export const App = () => {
           the gold for Day {duty.day}.
         </button>
       )}
+      {showPosted && duty && (
+        <button className="badge posted" disabled={busy} onClick={openDesk}>
+          <span aria-hidden="true">{'✓'}</span> Map posted. It goes up on Day{' '}
+          {duty.day}. Tap to edit.
+        </button>
+      )}
 
       {screen.at === 'desk' && (
         <SheriffEditor
@@ -1386,9 +1890,11 @@ export const App = () => {
           sheriff={me.username ?? 'Sheriff'}
           initial={screen.desk.design}
           alreadyPosted={screen.desk.submitted}
+          tryout={screen.tryout ?? false}
           onClose={() => setScreen(screen.back)}
           onPosted={(day) => {
             setState({ ...state, duty: { day, submitted: true } });
+            setPostedOn(screen.back);
             setScreen(screen.back);
             notify(`Posted. Day ${day} is yours.`);
           }}
@@ -1413,9 +1919,13 @@ export const App = () => {
               {state.players === 0
                 ? 'No prospectors yet'
                 : `${state.players} prospector${state.players === 1 ? ' is' : 's are'}`}{' '}
-              on your map. Every claim your tricks catch pays you a bounty, and
-              the bounty joins your lifetime gold. Your streak carries on.
-              Results in {countdown(state.msLeft)}.
+              on your map.{' '}
+              {state.myTraps && state.players > 0
+                ? `Your traps have caught ${state.myTraps.caught} claim${state.myTraps.caught === 1 ? '' : 's'} so far, and ${state.myTraps.solvers === 0 ? 'nobody has' : state.myTraps.solvers === 1 ? 'one player has' : `${state.myTraps.solvers} players have`} found your lode. `
+                : ''}
+              You draw the day&rsquo;s middle haul as a wage, plus a bounty for
+              every claim caught. Your streak carries on. Results in{' '}
+              {countdown(state.msLeft)}.
             </p>
           </section>
           <footer className="controls">
@@ -1436,7 +1946,7 @@ export const App = () => {
             day={state.practiceMap.day}
             sheriff={state.practiceMap.sheriff}
             streak={0}
-            tag="Practice: yesterday’s map"
+            tag="Practice · yesterday"
             help={help}
           />
           <Staking
@@ -1486,8 +1996,10 @@ export const App = () => {
                   <span className="new-tag">New</span>
                   {news}
                 </>
+              ) : state.players === 0 ? (
+                `You are first on the land: ${LOCALS} townsfolk already dig. ${countdown(state.msLeft)} left.`
               ) : (
-                `${state.players === 0 ? 'Nobody has' : state.players === 1 ? '1 prospector has' : `${state.players} prospectors have`} filed today. Crowded plots pay little. ${countdown(state.msLeft)} left.`
+                `${state.players === 1 ? '1 prospector has' : `${state.players} prospectors have`} filed today. Crowded plots pay little. ${countdown(state.msLeft)} left.`
               )
             }
             layers
@@ -1499,6 +2011,7 @@ export const App = () => {
             need={state.claimsNeeded}
             signs={me.days >= SIGNS_AFTER ? state.signs : []}
             survey={state.mySurvey}
+            surveyNew={surveyNew}
             onSurvey={
               me.days >= SURVEY_AFTER
                 ? (cell) =>
@@ -1547,7 +2060,14 @@ export const App = () => {
             onBadge={() => setSheet('badge')}
             onShare={() =>
               setPreview({
-                text: filedShareText(map.day, state.myGold ?? [], state.myLode),
+                text: filedShareText({
+                  day: map.day,
+                  sheriff: map.sheriff,
+                  gold: state.myGold ?? [],
+                  crowd: state.crowd ?? [],
+                  lode: state.myLode,
+                  standing: state.standing,
+                }),
                 post: async () => {
                   await postShare(map.day, 'filed');
                   setState({ ...state, sharedToday: true });
@@ -1557,6 +2077,7 @@ export const App = () => {
             onPlant={(cell, phrase) =>
               void run(async () => {
                 const res = await postSign(cell, phrase);
+                markNewsSeen('signs');
                 setState({ ...state, signs: [...state.signs, res.sign] });
                 notify('Sign planted.');
               })
@@ -1570,7 +2091,8 @@ export const App = () => {
           <Header
             day={screen.reveal.day}
             sheriff={screen.reveal.map.sheriff}
-            streak={me.streak}
+            // The streak belongs to today; a past day's header stays on one line.
+            streak={0}
             tag={
               screen.justPractised
                 ? 'Practice results'
@@ -1583,6 +2105,7 @@ export const App = () => {
             justPractised={screen.justPractised ?? false}
             onBadge={() => setSheet('badge')}
             gold={me.lifetime}
+            me={me.username}
             showSigns={me.days > SIGNS_AFTER}
             busy={busy}
             onShare={() =>
@@ -1635,7 +2158,32 @@ export const App = () => {
           last={screen.at === 'practice' ? 'Practice dig' : 'Start digging'}
         />
       )}
-      {sheet === 'badge' && <BadgeSheet onClose={() => setSheet(null)} />}
+      {sheet === 'badge' && (
+        <BadgeSheet
+          onClose={() => setSheet(null)}
+          // A try-out of the Sheriff's desk, on a map of its own: nothing is
+          // posted. Not from the practice dig, whose stakes would be lost.
+          onTry={
+            screen.at === 'practice' || screen.at === 'desk'
+              ? undefined
+              : () => {
+                  const day = state.today + SHERIFF_AHEAD;
+                  setSheet(null);
+                  setScreen({
+                    at: 'desk',
+                    desk: {
+                      type: 'desk',
+                      day,
+                      design: randomDesign(day),
+                      submitted: false,
+                    },
+                    back: screen,
+                    tryout: true,
+                  });
+                }
+          }
+        />
+      )}
       {sheet === 'key' && (
         <MapKey
           onClose={() => setSheet(null)}
@@ -1673,7 +2221,7 @@ export const App = () => {
           }
         >
           <p className="fine">
-            This comment will be posted from your Reddit account:
+            This comment will be posted to the thread under your name:
           </p>
           <div className="share-text">
             <Markdownish text={preview.text} />

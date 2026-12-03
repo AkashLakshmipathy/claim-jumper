@@ -1,6 +1,7 @@
 import { context, reddit, redis } from '@devvit/web/server';
 import { closeDay, dayOf, getMap } from './game';
 import { riddleTease } from '../../shared/riddle';
+import { DEFAULT_SHERIFF } from '../../shared/map';
 
 const postKey = (postId: string): string => `post:${postId}`;
 const dayPostKey = (day: number): string => `day:${day}:post`;
@@ -38,9 +39,13 @@ export const createDailyPost = async (): Promise<{
   if (existing) return { id: existing, created: false };
 
   // Each day's title quotes its own riddle, so the feed shows something new every day.
-  const tease = riddleTease((await getMap(redis, day)).riddle);
+  const map = await getMap(redis, day);
+  const tease = riddleTease(map.riddle);
+  // A player's map carries their name to the feed: the Sheriff's credit.
+  const by =
+    map.sheriff === DEFAULT_SHERIFF ? '' : ` · drawn by u/${map.sheriff}`;
   const post = await reddit.submitCustomPost({
-    title: `Claim Jumper · Day ${day} · "${tease}"`,
+    title: `Claim Jumper · Day ${day} · "${tease}"${by}`,
   });
   await redis.set(postKey(post.id), String(day));
   await redis.set(dayPostKey(day), post.id);

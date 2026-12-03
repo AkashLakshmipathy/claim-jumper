@@ -127,18 +127,60 @@ export const CAMP_WORDS: readonly string[] = [
 export const CAMP_BANDS: readonly number[] = [2, 4, 7];
 
 /**
- * Where the townsfolk are camped, as 0 to 3 tents a plot. Shown before a
- * player stakes, so the crowd can be read and avoided. Bands, not counts, so
- * the picture stays rough. Riddle solvers dig by night and pitch no tent: the
- * camps never point at the Mother Lode.
+ * How crowded each plot is so far, as 0 to 3 tents: the townsfolk and every
+ * player who has filed. Shown before a player stakes, so the crowd can be
+ * read and avoided. Bands, not counts, so the picture stays rough, and the
+ * bands widen as more people dig, so tents always tell busy from quiet.
+ * Whoever digs the Mother Lode digs by night and pitches no tent: the camps
+ * never point at it.
  */
-export const campsOf = (map: SecretMap): number[] => {
+export const campsOf = (
+  map: SecretMap,
+  players: readonly (readonly number[])[] = []
+): number[] => {
+  const scale = Math.max(1, (LOCALS + players.length) / LOCALS);
+  return diggersOf(map, players).map(
+    (n) => CAMP_BANDS.filter((b) => n >= b * scale).length
+  );
+};
+
+/**
+ * Diggers seen on each plot so far: the townsfolk and every player who has
+ * filed. Nobody is seen on the Mother Lode but the townsfolk who stumble on
+ * it, so the count there looks like any dull plot's.
+ */
+export const diggersOf = (
+  map: SecretMap,
+  players: readonly (readonly number[])[] = []
+): number[] => {
   const counts = localsCounts(map);
   for (const r of rivalsOf(map))
     if (r.solves && r.picks.includes(map.lode))
       counts[map.lode] = Math.max(0, (counts[map.lode] ?? 0) - 1);
-  return counts.map((n) => CAMP_BANDS.filter((b) => n >= b).length);
+  for (const picks of players)
+    for (const c of picks) if (c !== map.lode) counts[c] = (counts[c] ?? 0) + 1;
+  return counts;
 };
+
+/**
+ * The crowd as a player may see it before staking: tents, counts, and where
+ * the named townsfolk who did not solve the riddle are digging. A rival who
+ * solved it is left out, since their picks would point at the lode.
+ */
+export const crowdView = (
+  map: SecretMap,
+  players: readonly (readonly number[])[] = []
+): {
+  camps: number[];
+  diggers: number[];
+  rivals: { name: string; picks: number[] }[];
+} => ({
+  camps: campsOf(map, players),
+  diggers: diggersOf(map, players),
+  rivals: rivalsOf(map)
+    .filter((r) => !r.solves)
+    .map((r) => ({ name: r.name, picks: r.picks })),
+});
 
 export const round1 = (value: number): number => Math.round(value * 10) / 10;
 
@@ -217,20 +259,51 @@ export const UNSOLVED_BOUNTY = 40;
  * fool's gold or under a forged-high assay, plus a bonus if no real player
  * found the Mother Lode. A day with no real players pays nothing.
  */
+/** One of a Sheriff's traps and how many real claims it caught. */
+export type TrapCatch = {
+  cell: number;
+  kind: 'fools' | 'forgedHigh';
+  caught: number;
+};
+
 export const sheriffCatch = (
   map: SecretMap,
   realPicks: readonly (readonly number[])[]
-): { caught: number; solvers: number } => {
+): { caught: number; solvers: number; traps: TrapCatch[] } => {
+  const traps: TrapCatch[] = [];
+  map.tricks.forEach((trick, cell) => {
+    if (trick === 'fools' || trick === 'forgedHigh')
+      traps.push({ cell, kind: trick, caught: 0 });
+  });
   let caught = 0;
   let solvers = 0;
   for (const picks of realPicks) {
     for (const cell of picks) {
-      const trick = map.tricks[cell];
-      if (trick === 'fools' || trick === 'forgedHigh') caught++;
+      const trap = traps.find((t) => t.cell === cell);
+      if (trap) {
+        trap.caught++;
+        caught++;
+      }
       if (cell === map.lode) solvers++;
     }
   }
-  return { caught, solvers };
+  return { caught, solvers, traps };
+};
+
+/**
+ * The Sheriff sits their own map out, so the badge pays a wage: the middle
+ * haul of the day's real players. Wearing the badge never costs gold, and
+ * the bounty comes on top.
+ */
+export const sheriffWage = (hauls: readonly number[]): number => {
+  if (hauls.length === 0) return 0;
+  const sorted = [...hauls].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const middle =
+    sorted.length % 2 === 1
+      ? (sorted[mid] ?? 0)
+      : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+  return Math.round(middle);
 };
 
 export const sheriffTake = (
