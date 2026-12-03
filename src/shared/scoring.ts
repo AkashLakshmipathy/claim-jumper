@@ -16,8 +16,11 @@ const LOOK_VALUE: readonly number[] = [3, 15, 35, 55];
 export const apparentGold = (plot: PublicPlot): number =>
   ((LOOK_VALUE[plot.look] ?? 0) + (plot.assayLo + plot.assayHi) / 2) / 2;
 
-/** A named townsfolk rival: digs every day and sits on the leaderboard. */
-export type Rival = { name: string; picks: number[] };
+/**
+ * A named townsfolk rival: digs every day and sits on the leaderboard.
+ * `solves` marks a rival who worked out the riddle that day.
+ */
+export type Rival = { name: string; picks: number[]; solves?: boolean };
 
 /**
  * Five of the locals have names and a style of their own, so even a quiet
@@ -58,6 +61,7 @@ export const rivalsOf = (map: SecretMap): Rival[] => {
     {
       name: 'Ol’ Whiskers',
       picks: [map.lode, ...best(glitter, 2, [map.lode])],
+      solves: true,
     },
     { name: 'Calamity Jo', picks: best(papers, 3) },
     { name: 'Nugget Ned', picks: best(glitter, 3) },
@@ -66,6 +70,7 @@ export const rivalsOf = (map: SecretMap): Rival[] => {
       picks: salSolves
         ? [map.lode, ...best(careful, 2, [map.lode])]
         : best(careful, 3),
+      solves: salSolves,
     },
     { name: 'Two-Mule Tom', picks: best(() => rng() * 10, 3) },
   ];
@@ -108,6 +113,31 @@ export const localsCounts = (map: SecretMap): number[] => {
     for (const cell of chosen) counts[cell] = (counts[cell] ?? 0) + 1;
   }
   return counts;
+};
+
+/** Words for 0 to 3 tents, for the ledger and screen readers. */
+export const CAMP_WORDS: readonly string[] = [
+  'quiet',
+  'one tent',
+  'busy',
+  'crowded',
+];
+
+/** Townsfolk on a plot needed for one, two or three tents on the crowd layer. */
+export const CAMP_BANDS: readonly number[] = [2, 4, 7];
+
+/**
+ * Where the townsfolk are camped, as 0 to 3 tents a plot. Shown before a
+ * player stakes, so the crowd can be read and avoided. Bands, not counts, so
+ * the picture stays rough. Riddle solvers dig by night and pitch no tent: the
+ * camps never point at the Mother Lode.
+ */
+export const campsOf = (map: SecretMap): number[] => {
+  const counts = localsCounts(map);
+  for (const r of rivalsOf(map))
+    if (r.solves && r.picks.includes(map.lode))
+      counts[map.lode] = Math.max(0, (counts[map.lode] ?? 0) - 1);
+  return counts.map((n) => CAMP_BANDS.filter((b) => n >= b).length);
 };
 
 export const round1 = (value: number): number => Math.round(value * 10) / 10;

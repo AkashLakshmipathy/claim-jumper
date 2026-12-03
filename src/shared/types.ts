@@ -76,6 +76,11 @@ export type PublicMap = {
   riddle: string[];
   /** True when the riddle's last leg must be settled by reading the assays. */
   assayClue: boolean;
+  /**
+   * Tents on each plot, 0 to 3: where the townsfolk are camped, shown before
+   * a player stakes. Absent on maps that are only being drawn.
+   */
+  camps?: number[];
 };
 
 /** The full truth. Never sent to a client while the day is open. */

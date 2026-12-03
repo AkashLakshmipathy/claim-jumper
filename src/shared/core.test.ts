@@ -11,6 +11,7 @@ import {
   validate,
 } from './riddle';
 import {
+  campsOf,
   haulFor,
   localsCounts,
   LOCALS,
@@ -92,6 +93,7 @@ describe('generateMap', () => {
     const pub = toPublicMap(generateMap(7));
     expect(Object.keys(pub).sort()).toEqual([
       'assayClue',
+      'camps',
       'day',
       'plots',
       'riddle',
@@ -408,5 +410,27 @@ describe('scoring', () => {
       if (withMe(map.lode) > withMe(busiest) * 2) lodeBeatsCrowd++;
     }
     expect(lodeBeatsCrowd).toBeGreaterThan(DAYS.length * 0.9);
+  });
+});
+
+describe('camps', () => {
+  it('shows the town as 0 to 3 tents a plot, never pointing at the lode', () => {
+    let quietLode = 0;
+    for (let day = 1; day <= 120; day++) {
+      const map = generateMap(day);
+      const camps = campsOf(map);
+      expect(camps).toHaveLength(PLOTS);
+      for (const t of camps) expect([0, 1, 2, 3]).toContain(t);
+      // Riddle solvers pitch no tent, so the lode looks like any quiet plot.
+      const solvers = rivalsOf(map).filter(
+        (r) => r.solves && r.picks.includes(map.lode)
+      ).length;
+      const others = (localsCounts(map)[map.lode] ?? 0) - solvers;
+      expect(camps[map.lode]).toBe([2, 4, 7].filter((b) => others >= b).length);
+      if (camps[map.lode] === 0) quietLode++;
+      // The rough picture still tells a rush from a quiet plot.
+      expect(Math.max(...camps)).toBeGreaterThanOrEqual(2);
+    }
+    expect(quietLode).toBeGreaterThan(100);
   });
 });

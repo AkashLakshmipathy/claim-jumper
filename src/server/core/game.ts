@@ -516,7 +516,9 @@ const toReveal = (
     tied,
     top,
     solved: result.counts[map.lode] ?? 0,
-    headline: headline(map, result.counts),
+    // The same counts the map and ledger show, so a practice dig's news
+    // counts the player too.
+    headline: headline(map, counts),
     sheriffTake:
       map.sheriff === DEFAULT_SHERIFF
         ? null

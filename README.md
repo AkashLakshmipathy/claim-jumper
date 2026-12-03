@@ -48,9 +48,12 @@ two are your read of the land:
   fool's gold and holds nothing.
 - **Assays** (from your first real day): each plot's assay paper gives a
   range. A ringed seal with a tick is honest; a red blot is a forgery.
-- **The crowd**: twenty townsfolk ("locals") dig every day, and they chase
-  glitter. A rich plot that everyone digs pays little each; a quiet plot can
-  pay more.
+- **Crowd**: twenty townsfolk ("locals") dig every day, and they chase
+  glitter. Tap **Crowd** to see their tents: none on a quiet plot, up to three
+  on a rush. A rich plot that everyone digs pays little each; a quiet plot can
+  pay more. Riddle solvers dig by night and pitch no tent, so the tents never
+  give the Mother Lode away. Other players' claims are not shown until you
+  file.
 
 Tap **File claims** when your three stakes are down. To move a stake, tap it
 again or press × in the ledger.

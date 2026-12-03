@@ -25,7 +25,7 @@ import type {
 } from '../shared/api';
 import { PHRASES } from '../shared/signs';
 import { LODE_MIN } from '../shared/map';
-import { LODE_SHARE_CAP, shareOf } from '../shared/scoring';
+import { CAMP_WORDS, LODE_SHARE_CAP, shareOf } from '../shared/scoring';
 import {
   CLAIMS_PER_DAY,
   plotLabel,
@@ -389,10 +389,15 @@ const surveyReport = (survey: {
     ? `Surveyor’s report: ${survey.gold} gold or more under ${plotLabel(survey.cell)}. The rope ran out.`
     : `Surveyor’s report: ${survey.gold} gold under ${plotLabel(survey.cell)}.`;
 
-const evidence = (plot: PublicPlot | undefined, layers: boolean): string => {
+const evidence = (
+  plot: PublicPlot | undefined,
+  layers: boolean,
+  tents?: number
+): string => {
   if (!plot) return '';
   const look = LOOK_WORDS[plot.look] ?? 'unknown ground';
-  return layers ? `${look} · assay ${plot.assayLo}–${plot.assayHi}` : look;
+  const camp = tents === undefined ? '' : ` · ${CAMP_WORDS[tents] ?? 'quiet'}`;
+  return `${layers ? `${look} · assay ${plot.assayLo}–${plot.assayHi}` : look}${camp}`;
 };
 
 /**
@@ -414,7 +419,7 @@ const coachTip = (
         ? 'A warm-up on yesterday’s map. Follow the riddle and tap the plot where it ends.'
         : 'Follow the riddle across the map. Tap the plot where it ends.';
   if (picks === 1)
-    return 'Two more. A plot’s gold is split between its diggers: a quiet plot can beat a crowded one.';
+    return 'Two more. Gold is split between diggers: tap Crowd to see the town’s tents, and pick a quiet plot.';
   if (picks < need)
     return `One more. The lode pays each finder at most ${LODE_SHARE_CAP}, so this pick counts.`;
   return `Ready. Tap ${cta}. Tap a stake again to pull it.`;
@@ -516,7 +521,7 @@ const Staking = ({
       : {
           key: `plot-${cell}`,
           plot: plotLabel(cell),
-          main: evidence(map.plots[cell], layers),
+          main: evidence(map.plots[cell], layers, map.camps?.[cell]),
           tone: 'filled',
           onPull: () => setPicked(picks.filter((p) => p !== cell)),
         };
@@ -587,7 +592,8 @@ const Staking = ({
           ) : (
             <>
               <span className="only-compact">
-                {plotLabel(last)}: {evidence(map.plots[last], layers)}
+                {plotLabel(last)}:{' '}
+                {evidence(map.plots[last], layers, map.camps?.[last])}
               </span>
               <SignLines signs={signs} cell={last} />
             </>
@@ -623,7 +629,7 @@ const Staking = ({
           </>
         ) : (
           <>
-            {layers && (
+            {(layers || map.camps) && (
               <div
                 className="seg"
                 role="group"
@@ -635,12 +641,22 @@ const Staking = ({
                 >
                   Ground
                 </button>
-                <button
-                  aria-pressed={layer === 'assay'}
-                  onClick={() => setLayer('assay')}
-                >
-                  Assays
-                </button>
+                {layers && (
+                  <button
+                    aria-pressed={layer === 'assay'}
+                    onClick={() => setLayer('assay')}
+                  >
+                    Assays
+                  </button>
+                )}
+                {map.camps && (
+                  <button
+                    aria-pressed={layer === 'crowd'}
+                    onClick={() => setLayer('crowd')}
+                  >
+                    Crowd
+                  </button>
+                )}
               </div>
             )}
             <button
@@ -670,6 +686,8 @@ const Staking = ({
 
 type FiledProps = {
   state: StateResponse;
+  /** Claims filed just now: dig the gold up with a flourish. On a later visit it is simply there. */
+  fresh: boolean;
   busy: boolean;
   onPlant: (cell: number, phrase: number) => void;
   onYesterday: () => void;
@@ -683,6 +701,7 @@ type FiledProps = {
  */
 const Filed = ({
   state,
+  fresh,
   busy,
   onPlant,
   onYesterday,
@@ -730,7 +749,7 @@ const Filed = ({
   return (
     <>
       <Riddle lines={state.map.riddle} folded />
-      <div className="map-wrap">
+      <div className={fresh ? 'map-wrap' : 'map-wrap still'}>
         <MapView
           map={state.map}
           layer="ground"
@@ -740,7 +759,7 @@ const Filed = ({
           found={found}
         />
       </div>
-      <section className="card">
+      <section className={fresh ? 'card' : 'card still'}>
         <span className="stamp" aria-hidden="true">
           Filed
         </span>
@@ -1069,7 +1088,7 @@ type Screen =
   | { at: 'error'; message: string }
   | { at: 'practice' }
   | { at: 'stake' }
-  | { at: 'filed' }
+  | { at: 'filed'; fresh?: boolean }
   | { at: 'badge' }
   | { at: 'desk'; desk: DeskResponse; back: Screen }
   | {
@@ -1240,8 +1259,12 @@ export const App = () => {
       ],
       [
         'signs',
-        me.days >= SIGNS_AFTER && state.signs.length > 0,
-        'Signs from other players. Tap a board to read it. They may lie.',
+        // Signs on the map to read, or the day a player may plant their own.
+        me.days >= SIGNS_AFTER &&
+          (state.signs.length > 0 || me.days > SIGNS_AFTER),
+        state.signs.length > 0
+          ? 'Signs from other players. Tap a board to read it. They may lie.'
+          : 'Signs. After you file, plant one on any plot for the next diggers. Truth or lie: your honesty is on record.',
       ],
       [
         'surveyor',
@@ -1427,7 +1450,7 @@ export const App = () => {
                 endCoach();
                 // Refetch so the filed screen shows the crowd already on these plots.
                 setState(await fetchState());
-                setScreen({ at: 'filed' });
+                setScreen({ at: 'filed', fresh: true });
               })
             }
           />
@@ -1444,6 +1467,7 @@ export const App = () => {
           />
           <Filed
             state={state}
+            fresh={screen.fresh ?? false}
             busy={busy}
             onYesterday={showYesterday}
             onBadge={() => setSheet('badge')}

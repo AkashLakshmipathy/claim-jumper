@@ -1569,3 +1569,27 @@ html:not(.motion) .shine {
   border-bottom: 1px dashed var(--rule);
   padding: 0 0 5px;
 }
+
+/* A filed screen seen again later: the gold is already dug up, no replay. */
+.still .dig,
+.still .stamp,
+.still .shine,
+.still .pop {
+  animation: none;
+}
+
+.still .shine {
+  color: var(--red);
+  background: none;
+}
+
+/* Three evidence layers and the main button share one phone-width row. */
+.seg:has(> :nth-child(3)) button {
+  padding: 0 8px;
+  font-size: 0.78rem;
+}
+
+.controls:has(.seg > :nth-child(3)) .cta {
+  min-width: 0;
+  padding: 0 8px;
+}

@@ -9,6 +9,7 @@ import {
   validate,
 } from './riddle';
 import { hashSeed, mulberry32, pick, randInt, shuffle, type Rng } from './rng';
+import { campsOf } from './scoring';
 import {
   H,
   PLOTS,
@@ -404,6 +405,7 @@ export const toPublicMap = (map: SecretMap): PublicMap => ({
   plots: map.plots,
   riddle: map.riddle,
   assayClue: map.steps[map.steps.length - 1]?.t === 'beside',
+  camps: campsOf(map),
 });
 
 // ---------------------------------------------------------------------------

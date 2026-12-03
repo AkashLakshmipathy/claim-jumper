@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { hashSeed, mulberry32 } from '../shared/rng';
+import { CAMP_WORDS } from '../shared/scoring';
 import {
   H,
   PLOTS,
@@ -12,7 +13,7 @@ import {
   type SecretMap,
 } from '../shared/types';
 
-export type Layer = 'ground' | 'assay';
+export type Layer = 'ground' | 'assay' | 'crowd';
 
 /** Truth shown on top of the map once a day is over. */
 export type Truth = { map: SecretMap; counts: number[] };
@@ -304,6 +305,56 @@ export const AssayTag = ({
   );
 };
 
+/** A canvas tent, drawn with its door, at (x, y) for its top-left corner. */
+export const Tent = ({ x, y }: { x: number; y: number }) => (
+  <g strokeLinejoin="round" strokeLinecap="round">
+    <path
+      d={`M${x} ${y + 22}L${x + 13} ${y}L${x + 26} ${y + 22}Z`}
+      fill="#f6efdc"
+      stroke={INK}
+      strokeWidth="2"
+    />
+    <path
+      d={`M${x + 13} ${y + 22}L${x + 13} ${y + 9}L${x + 18} ${y + 22}`}
+      fill={SEPIA}
+      stroke={INK}
+      strokeWidth="1.4"
+    />
+    <path
+      d={`M${x + 13} ${y}l-3 -4M${x + 13} ${y}l3 -4`}
+      stroke={INK}
+      strokeWidth="1.6"
+    />
+  </g>
+);
+
+/**
+ * Where the townsfolk camp on one plot: a red wash and up to three tents, so
+ * a crowded plot reads at a glance even when the map is small.
+ */
+const Camp = ({ cell, tents }: { cell: number; tents: number }) => {
+  const x = xOf(cell) * CELL;
+  const y = yOf(cell) * CELL;
+  const left = x + (CELL - (tents * 30 - 4)) / 2;
+  return (
+    <g>
+      {tents > 0 && (
+        <rect
+          x={x}
+          y={y}
+          width={CELL}
+          height={CELL}
+          fill={RED}
+          opacity={tents * 0.11}
+        />
+      )}
+      {Array.from({ length: tents }, (_, i) => (
+        <Tent key={i} x={left + i * 30} y={y + 62} />
+      ))}
+    </g>
+  );
+};
+
 export const Stake = ({ cell, n }: { cell: number; n: number }) => {
   // Sized so the number stays readable when the map is about 330px wide.
   const x = xOf(cell) * CELL + 80;
@@ -477,6 +528,12 @@ export const MapView = ({
             />
           ) : null;
         })}
+      {!truth &&
+        !bare &&
+        layer === 'crowd' &&
+        cells.map((cell) => (
+          <Camp key={`c${cell}`} cell={cell} tents={map.camps?.[cell] ?? 0} />
+        ))}
 
       {/* Landmarks. */}
       <g
@@ -633,7 +690,7 @@ export const MapView = ({
           {plan.marks.map((mark) => {
             // Above the assay paper when papers are shown, below the landmark otherwise.
             const top =
-              yOf(mark.cell) * CELL + (layer === 'assay' && !bare ? 18 : 70);
+              yOf(mark.cell) * CELL + (layer !== 'ground' && !bare ? 18 : 70);
             const width = Math.min(96, mark.label.length * 11 + 12);
             const left = xOf(mark.cell) * CELL + (CELL - width) / 2;
             return (
@@ -736,7 +793,7 @@ export const MapView = ({
               role="button"
               tabIndex={0}
               aria-pressed={staked}
-              aria-label={`Plot ${plotLabel(cell)}${plot ? `, assay ${plot.assayLo} to ${plot.assayHi}` : ''}${staked ? ', staked' : ''}`}
+              aria-label={`Plot ${plotLabel(cell)}${plot ? `, assay ${plot.assayLo} to ${plot.assayHi}` : ''}${map.camps ? `, ${CAMP_WORDS[map.camps[cell] ?? 0] ?? 'quiet'}` : ''}${staked ? ', staked' : ''}`}
               onClick={() => onTap(cell)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {

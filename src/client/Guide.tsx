@@ -7,6 +7,7 @@ import {
   KIND_NAMES,
   Stake,
   MapView,
+  Tent,
 } from './MapView';
 import type { LandmarkKind } from '../shared/types';
 import { LODE_SHARE_CAP } from '../shared/scoring';
@@ -378,6 +379,15 @@ export const MapKey = ({
         }
         label="Your stake"
       />
+      <Tile
+        art={
+          <Swatch>
+            <Tent x={22} y={62} />
+            <Tent x={52} y={62} />
+          </Swatch>
+        }
+        label="Crowd: townsfolk tents"
+      />
       {!simple && <Tile art={<Signpost />} label="A player’s sign" />}
     </ul>
   </Sheet>
@@ -430,8 +440,8 @@ const PAGES: readonly Page[] = [
       <>
         Each day, tap <strong>3 plots</strong> on the map and file your claims.
         Gold in a plot is <strong>split between everyone who digs it</strong>.
-        Thirty locals dig too. A rich plot that everyone picks pays little; a
-        quiet one can pay it all.
+        Twenty townsfolk dig too; tap <strong>Crowd</strong> to see their tents.
+        A rich plot that everyone picks pays little; a quiet one can pay it all.
       </>
     ),
   },
