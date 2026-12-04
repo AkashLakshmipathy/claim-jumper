@@ -408,7 +408,9 @@ describe('sharing and the Sheriff’s result', () => {
     await shareResult(store, bob, 3, at(4), async (text) => {
       posted = text;
     });
-    expect(posted).toContain('u/ann jumped');
+    expect(posted).toContain('ann jumped');
+    // A share comment names the jumper plainly: no ping.
+    expect(posted).not.toContain('u/ann');
   });
 
   it('shares filed claims once, without naming a plot', async () => {

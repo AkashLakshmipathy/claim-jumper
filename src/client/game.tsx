@@ -1030,7 +1030,7 @@ const Staking = ({
               : papersEnd && trace.length > 1 && traceEnd !== undefined
                 ? `Read the papers by ${plotLabel(traceEnd)}`
                 : guiding
-                  ? 'Walk the riddle'
+                  ? 'Walking…'
                   : 'Done'}
           </button>
         ) : (
@@ -1089,7 +1089,7 @@ const Filed = ({
   onBadge,
 }: FiledProps) => {
   const [cell, setCell] = useState<number | null>(null);
-  const [phrase, setPhrase] = useState(0);
+  const [phrase, setPhrase] = useState<number | null>(null);
   const [how, setHow] = useState(false);
   const chipsRef = useRef<HTMLDivElement>(null);
   // Remember the place at filing: tomorrow's result says whether it held.
@@ -1102,6 +1102,12 @@ const Filed = ({
     if (cell !== null)
       chipsRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [cell]);
+  // A new plot starts with no sign chosen: nothing is planted by default.
+  const [phraseFor, setPhraseFor] = useState<number | null>(null);
+  if (phraseFor !== cell) {
+    setPhraseFor(cell);
+    setPhrase(null);
+  }
   const mine = state.signs.find((s) => s.mine);
   const picks = state.myPicks ?? [];
   const gold = state.myGold ?? [];
@@ -1305,10 +1311,14 @@ const Filed = ({
         {canSign && !mine && cell !== null ? (
           <button
             className="cta"
-            disabled={busy}
-            onClick={() => onPlant(cell, phrase)}
+            disabled={busy || phrase === null}
+            onClick={() => {
+              if (phrase !== null) onPlant(cell, phrase);
+            }}
           >
-            Plant sign on {plotLabel(cell)}
+            {phrase === null
+              ? `Pick a sign for ${plotLabel(cell)}`
+              : `Plant sign on ${plotLabel(cell)}`}
           </button>
         ) : (
           <>
@@ -1429,7 +1439,7 @@ const RevealView = ({
   )[0];
   const grudge = jump
     ? reveal.practice
-      ? `u/${jump.names[0] ?? ''}${jump.names.length > 1 ? ` and ${jump.names.length - 1} more` : ''} dug ${plotLabel(jump.cell)} after dawn: your share fell from ${jump.before} to ${jump.after}.`
+      ? `u/${jump.names[0] ?? ''}${jump.names.length > 1 ? ` and ${jump.names.length - 1} more` : ''} dug ${plotLabel(jump.cell)} after dawn${jump.before - jump.after > 2 ? `: your share fell from ${jump.before} to ${jump.after}` : ''}.`
       : jumpLine(reveal, 'you')
     : beside && beside.names[0] !== undefined
       ? `u/${beside.names[0]}${beside.names.length > 1 ? ` and ${beside.names.length - 1} more` : ''} dug ${plotLabel(beside.cell)} beside you.`
@@ -1485,7 +1495,7 @@ const RevealView = ({
                   lode: null,
                   marks: sheriff.traps.map((t) => ({
                     cell: t.cell,
-                    label: `${t.kind === 'fools' ? 'FOOL' : 'FAKE'} ×${t.caught}`,
+                    label: `${t.kind === 'fools' ? 'FOOL' : 'FORGED'} ×${t.caught}`,
                   })),
                 }
               : undefined

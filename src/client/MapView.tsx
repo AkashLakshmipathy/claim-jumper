@@ -344,8 +344,8 @@ export const Tent = ({ x, y }: { x: number; y: number }) => (
  * at a glance on the assay view, with no need to flip to the tents.
  */
 export const DiggerBadge = ({ cell, n }: { cell: number; n: number }) => {
-  const x = xOf(cell) * CELL + 89;
-  const y = yOf(cell) * CELL + 15;
+  const x = xOf(cell) * CELL + 90;
+  const y = yOf(cell) * CELL + 47;
   return (
     <g>
       <circle cx={x} cy={y} r="11" fill={INK} />
@@ -846,6 +846,7 @@ export const MapView = ({
               yOf(mark.cell) * CELL +
               (truth ? 4 : layer !== 'ground' && !bare ? 18 : 70);
             const width = Math.min(96, mark.label.length * 11 + 12);
+            const long = mark.label.length > 8;
             const left = xOf(mark.cell) * CELL + (CELL - width) / 2;
             return (
               <g key={`m${mark.cell}`}>
@@ -861,7 +862,7 @@ export const MapView = ({
                   x={left + width / 2}
                   y={top + 20}
                   textAnchor="middle"
-                  fontSize="18"
+                  fontSize={long ? 15 : 18}
                   fontWeight="700"
                   fill="#fbf5e3"
                 >

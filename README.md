@@ -172,7 +172,8 @@ a one-line "NEW" hint:
   held your place ("Jumped from 1st to 2nd by late diggers") and who jumped
   your claim, by name. A Sheriff posts what their traps caught. The pinned
   results comment mentions only the day's winner and its Sheriff; everyone
-  else is named plainly, so nobody is pinged by a results post.
+  else is named plainly, and a shared result names a claim jumper plainly
+  too, so nobody is pinged by a post they did not ask for.
   Every comment is shown as a preview first and posted only when you press
   **Post comment**.
 - **Player-made content**: Sheriff maps and signs come from the community.

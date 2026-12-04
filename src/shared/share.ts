@@ -61,7 +61,15 @@ export const jumpLine = (reveal: Reveal, me: 'you' | 'I'): string => {
   const first = jump?.names[0];
   if (!jump || first === undefined) return '';
   const more = jump.names.length - 1;
-  return `u/${first}${more > 0 ? ` and ${more} more` : ''} jumped ${plotLabel(jump.cell)} after ${me} filed: ${me === 'I' ? 'my' : 'your'} share fell from ${jump.before} to ${jump.after}.`;
+  // In the app the name is a link; in a comment it is plain, so posting a
+  // result never pings someone who did not ask to be in it.
+  const who = me === 'you' ? `u/${first}` : first;
+  // A jump that cost a gold or two is told without the small numbers.
+  const cost =
+    jump.before - jump.after > 2
+      ? `: ${me === 'I' ? 'my' : 'your'} share fell from ${jump.before} to ${jump.after}`
+      : '';
+  return `${who}${more > 0 ? ` and ${more} more` : ''} jumped ${plotLabel(jump.cell)} after ${me} filed${cost}.`;
 };
 
 /** Colour for gold taken from one plot. */
