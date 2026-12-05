@@ -27,8 +27,30 @@ export const postOfDay = async (
 };
 
 /**
- * Create the post for today's map. Does nothing if today already has one,
- * so the scheduler and the menu item cannot double-post.
+ * Keep today's map pinned at the top of the subreddit, under any post a
+ * moderator pinned first ("Start here"), and unpin yesterday's. A failure
+ * here never stops the day's post.
+ */
+const pinToday = async (day: number, todayId: string): Promise<void> => {
+  try {
+    const yesterdayId = await postOfDay(day - 1);
+    if (yesterdayId && yesterdayId !== todayId) {
+      const yesterday = await reddit.getPostById(yesterdayId);
+      if (yesterday.stickied) await yesterday.unsticky();
+    }
+    if (isPostId(todayId)) {
+      const today = await reddit.getPostById(todayId);
+      if (!today.stickied) await today.sticky();
+    }
+  } catch (error) {
+    console.error(`Pinning the map for day ${day} failed: ${String(error)}`);
+  }
+};
+
+/**
+ * Create the post for today's map and pin it. Does nothing more than pin if
+ * today already has one, so the scheduler and the menu item cannot
+ * double-post.
  */
 export const createDailyPost = async (): Promise<{
   id: string;
@@ -36,7 +58,10 @@ export const createDailyPost = async (): Promise<{
 }> => {
   const day = dayOf(Date.now());
   const existing = await redis.get(dayPostKey(day));
-  if (existing) return { id: existing, created: false };
+  if (existing) {
+    await pinToday(day, existing);
+    return { id: existing, created: false };
+  }
 
   // Each day's title quotes its own riddle, so the feed shows something new every day.
   const map = await getMap(redis, day);
@@ -49,6 +74,7 @@ export const createDailyPost = async (): Promise<{
   });
   await redis.set(postKey(post.id), String(day));
   await redis.set(dayPostKey(day), post.id);
+  await pinToday(day, post.id);
   return { id: post.id, created: true };
 };
 
