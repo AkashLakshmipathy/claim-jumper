@@ -1372,7 +1372,7 @@ const RevealView = ({
       : `${ordinal(before)}${beforeOf ? ` of ${beforeOf}` : ''}`;
   const to = myRank === null ? '' : `${ordinal(myRank)} of ${reveal.field}`;
   const story =
-    before === null || myRank === null || sheriff
+    before === null || myRank === null || sheriff || reveal.practice
       ? null
       : beforeOf !== null && before === beforeOf && myRank === reveal.field
         ? { text: `Last: ${from} → ${to}`, down: true }
@@ -1393,7 +1393,7 @@ const RevealView = ({
   )[0];
   const grudge = jump
     ? reveal.practice
-      ? `u/${jump.names[0] ?? ''}${jump.names.length > 1 ? ` and ${jump.names.length - 1} more` : ''} dug ${plotLabel(jump.cell)} after dawn${jump.before - jump.after > 2 ? `: your share fell from ${jump.before} to ${jump.after}` : ''}.`
+      ? `u/${jump.names[0] ?? ''}${jump.names.length > 1 ? ` and ${jump.names.length - 1} more` : ''} also dug ${plotLabel(jump.cell)}${jump.before - jump.after > 2 ? `: your share fell from ${jump.before} to ${jump.after}` : ''}.`
       : jumpLine(reveal, 'you')
     : beside && beside.names[0] !== undefined
       ? `u/${beside.names[0]}${beside.names.length > 1 ? ` and ${beside.names.length - 1} more` : ''} dug ${plotLabel(beside.cell)} beside you.`
@@ -1494,9 +1494,6 @@ const RevealView = ({
           <>
             {story ? (
               <>
-                {reveal.practice && (
-                  <p className="fine kicker">Had you filed at dawn:</p>
-                )}
                 <p className={story.down ? 'big jumped' : 'big lode'}>
                   {story.text}
                 </p>
@@ -1510,9 +1507,16 @@ const RevealView = ({
             ) : (
               <>
                 <p className={foundLode ? 'big lode shine' : 'big'}>
-                  {shownHaul} gold{foundLode ? ' · Mother Lode!' : ''}
+                  {reveal.practice && myRank !== null
+                    ? `${ordinal(myRank)} of ${reveal.field} · ${shownHaul} gold`
+                    : `${shownHaul} gold${foundLode ? ' · Mother Lode!' : ''}`}
                 </p>
-                {myRank !== null && (
+                {reveal.practice && foundLode && (
+                  <p className="line standing">
+                    <span>You found the Mother Lode!</span>
+                  </p>
+                )}
+                {myRank !== null && !reveal.practice && (
                   <p className="line standing">
                     <span>
                       {reveal.practice ? 'You’d have placed ' : 'You placed '}

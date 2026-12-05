@@ -804,8 +804,7 @@ export const MapView = ({
                   textAnchor="middle"
                   fontSize={isLode ? 40 : 34}
                   fontWeight="700"
-                  fill={gold === 0 || count === 0 ? '#8a7a66' : INK}
-                  opacity={count === 0 ? 0.6 : 1}
+                  fill={count === 0 ? '#ab9c86' : gold === 0 ? '#8a7a66' : INK}
                   stroke="#efe3c8"
                   strokeWidth="6"
                   paintOrder="stroke"
@@ -871,9 +870,15 @@ export const MapView = ({
             const top =
               yOf(mark.cell) * CELL +
               (truth ? 4 : layer !== 'ground' && !bare ? 18 : 70);
-            const width = Math.min(96, mark.label.length * 11 + 12);
+            // While playing, a label keeps to the plot's left side, so the
+            // digger count in the right-hand corner stays readable. Over a
+            // finished day it is centred at the top.
+            const natural = mark.label.length * 11 + 12;
+            const width = Math.min(truth ? 96 : 74, natural);
             const long = mark.label.length > 8;
-            const left = xOf(mark.cell) * CELL + (CELL - width) / 2;
+            const left =
+              xOf(mark.cell) * CELL + (truth ? (CELL - width) / 2 : 4);
+            const squeeze = natural > width ? width - 10 : undefined;
             return (
               <g key={`m${mark.cell}`}>
                 <rect
@@ -891,6 +896,8 @@ export const MapView = ({
                   fontSize={long ? 15 : 18}
                   fontWeight="700"
                   fill="#fbf5e3"
+                  textLength={squeeze}
+                  lengthAdjust={squeeze ? 'spacingAndGlyphs' : undefined}
                 >
                   {mark.label}
                 </text>

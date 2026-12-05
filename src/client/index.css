@@ -1964,3 +1964,13 @@ html:not(.motion) .card.dug .race {
 .big {
   text-wrap: balance;
 }
+
+/* Phones: the stake list stays in view just above the buttons while the
+   riddle scrolls beneath, so every tap on the map shows where it landed. */
+@media (max-width: 759px) {
+  .shell > .card.ledger {
+    position: sticky;
+    bottom: 60px;
+    z-index: 2;
+  }
+}
