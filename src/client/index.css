@@ -445,7 +445,7 @@ h1 {
   padding: 6px 9px;
   font-size: 0.8rem;
   line-height: 1.25;
-  min-height: calc(3 * 1.25em + 12px);
+  min-height: calc(2 * 1.25em + 12px);
   box-sizing: border-box;
 }
 
@@ -1537,7 +1537,7 @@ h1 {
 
   /* Tip and note keep a fixed height, so the map does not jump between taps. */
   .coach {
-    min-height: calc(3 * 1.25em + 12px);
+    min-height: calc(2 * 1.25em + 12px);
     font-size: 0.76rem;
   }
 
@@ -1738,14 +1738,6 @@ html:not(.motion) .shine {
 
 /* A first walk shows one beat of the riddle at a time, in a box that keeps
    its height, so the map below never moves as the lines change. */
-.verse.focus {
-  /* Room for the longest beat, notes and all: four lines. */
-  height: calc(4 * 1.42em + 6px);
-  font-size: 1.08rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
 
 /* The short-phone riddle's caption: which lines show, and the way to all of them. */
 .riddle-intro.window-bar {
@@ -1902,4 +1894,44 @@ html:not(.motion) .card.dug .race {
   .card.still > .link.teaser {
     display: none;
   }
+}
+
+/* ---------- Phones: the map is the game, so it takes the full width ---------- */
+@media (max-width: 759px) {
+  .shell > .map-wrap,
+  .shell:has(.card:not(.ledger)) > .map-wrap {
+    flex: none;
+    height: min(calc(100vw - 16px), 540px);
+    min-height: 0;
+  }
+
+  .shell {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
+/* A first walk: the line to walk stands out, walked lines are struck off,
+   lines still to come wait faintly. The verse never changes size. */
+.verse li.now button {
+  background: rgba(209, 146, 15, 0.22);
+  color: var(--ink);
+}
+
+.verse li.done button {
+  color: rgba(107, 79, 51, 0.62);
+  text-decoration: line-through;
+  text-decoration-color: var(--red);
+}
+
+.verse li.later button {
+  opacity: 0.45;
+}
+
+/* The game in one line, under the title on a first visit. */
+.pitch-line {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: var(--ink);
 }

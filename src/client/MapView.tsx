@@ -45,6 +45,8 @@ type Props = {
   digging?: boolean | undefined;
   /** Plots ringed to draw the eye: where a first walk of the riddle may go. */
   pulse?: readonly number[] | undefined;
+  /** Show assay papers on the clues view; without them it shows only diggers. */
+  papers?: boolean | undefined;
 };
 
 /** Delay for a plot's part of the reveal, sweeping from the top-left corner. */
@@ -343,17 +345,26 @@ export const Tent = ({ x, y }: { x: number; y: number }) => (
  * How many dig a plot so far, as a small dark disc in its corner: the crowd
  * at a glance on the assay view, with no need to flip to the tents.
  */
-export const DiggerBadge = ({ cell, n }: { cell: number; n: number }) => {
-  const x = xOf(cell) * CELL + 90;
-  const y = yOf(cell) * CELL + 47;
+export const DiggerBadge = ({
+  cell,
+  n,
+  alone = false,
+}: {
+  cell: number;
+  n: number;
+  /** No paper to pin it to: a bigger disc in the plot's lower half. */
+  alone?: boolean;
+}) => {
+  const x = xOf(cell) * CELL + (alone ? 50 : 90);
+  const y = yOf(cell) * CELL + (alone ? 72 : 47);
   return (
     <g>
-      <circle cx={x} cy={y} r="11" fill={INK} />
+      <circle cx={x} cy={y} r={alone ? 16 : 11} fill={INK} />
       <text
         x={x}
-        y={y + 5.5}
+        y={y + (alone ? 7 : 5.5)}
         textAnchor="middle"
-        fontSize="16"
+        fontSize={alone ? 21 : 16}
         fontWeight="700"
         fill="#fbf5e3"
       >
@@ -533,6 +544,7 @@ export const MapView = ({
   found,
   digging,
   pulse,
+  papers = true,
 }: Props) => {
   const { terrain, plots, day } = map;
   const cells = Array.from({ length: PLOTS }, (_, i) => i);
@@ -650,6 +662,7 @@ export const MapView = ({
       {!truth &&
         !bare &&
         layer === 'assay' &&
+        papers &&
         cells.map((cell) => {
           const plot = plots[cell];
           return plot ? (
@@ -670,7 +683,7 @@ export const MapView = ({
         cells.map((cell) => {
           const n = map.diggers?.[cell] ?? 0;
           return n > 0 ? (
-            <DiggerBadge key={`n${cell}`} cell={cell} n={n} />
+            <DiggerBadge key={`n${cell}`} cell={cell} n={n} alone={!papers} />
           ) : null;
         })}
       {!truth &&

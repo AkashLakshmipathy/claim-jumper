@@ -18,7 +18,7 @@ your rank, and a new map.
 
 ## Quick start
 
-1. Open today's post in the subreddit: r/________ (fill in).
+1. Open today's post in r/DailyGoldRush.
 2. A first visit is a 60-second practice dig: walk the riddle line by line,
    stake three plots, file.
 3. Come back after midnight UTC to see who jumped your claim.
@@ -55,16 +55,16 @@ The riddle starts at a landmark and walks across the map:
   you across the map. Tap the end again to step back. When the trail ends,
   **Stake** puts a claim there. The game never draws the answer for you; the
   true trail appears only when the day closes.
-- Tap a line of the riddle to strike it off once you have walked it. On a
-  short phone the riddle shows two lines at a time, and striking one off
-  brings up the next, so the map keeps its size.
+- Tap a line of the riddle to strike it off once you have walked it. The
+  whole riddle always shows, under the map; on a phone the map takes the
+  full width so plots are easy to tap.
 - Every riddle is checked for fairness: it has exactly one answer, no leg
   can be skipped without changing where it ends, and the start always
   matters. A generated riddle has three legs at most.
 - Stuck on the frontier talk? Tap **Plain words** above the riddle for a
   short note after each direction, count and feature ("north", "the river",
-  "3 strides"). The practice dig starts with them on; real days start with
-  them off. Landmarks are never translated.
+  "3 strides"). The practice dig and the first three real days start with
+  them on. Landmarks are never translated.
 
 ### 2. Stake three claims
 
@@ -73,15 +73,13 @@ two are your read of the land:
 
 - **Ground**: glitter shows gold near the surface. Pale, brassy glitter is
   fool's gold and holds nothing.
-- **Assays** (from your first real day): each plot's assay paper gives a
-  range. A ringed seal with a tick is honest; a red blot is a forgery.
-- **Crowd**: twenty townsfolk ("locals", five of them named rivals) dig every day, and they chase
-  glitter. Tap **Crowd** to see the tents and the number digging each plot
-  so far: townsfolk and players who have filed, growing as the day fills up.
-  A rich plot that everyone digs pays little each; a quiet plot can pay more.
+- **Clues**: each plot's assay paper (from your first real day) and a small
+  dark disc with how many dig it so far. A ringed seal with a tick is honest;
+  a red blot is a forgery. Twenty townsfolk ("locals", five of them named
+  rivals) dig every day and chase glitter, and players join as they file. A
+  rich plot that everyone digs pays little each; a quiet plot can pay more.
   Tap a plot to see which named rivals dig it ("Calamity Jo and Nugget Ned
-  dig here"). The Assays view carries the same count as a small dark disc in
-  each plot's corner, so papers and crowd can be read together. Whoever digs the Mother Lode works by night and is never
+  dig here"). Whoever digs the Mother Lode works by night and is never
   counted, and rivals who solved the riddle are never shown, so the crowd
   never gives the lode away.
 
@@ -150,9 +148,9 @@ a one-line "NEW" hint:
 | When           | What appears                                                                                                                                                                                                                              |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | First visit    | A **practice dig** on yesterday's map, scored at once. The riddle is walked one line at a time: ringed landmarks show where it may start, each tap is checked, and a miss gets a nudge. Ground only, unless its riddle ends on the papers |
-| First real day | **Assay papers**, and **signs**: after filing, plant one sign on any plot ("Struck gold here", "Sheriff's trap"…). It carries your name and your record of honest signs. Tap a board to read it                                           |
+| First real day | **Assay papers** on the Clues view, and a one-line summary of the game under the title                                                                                                                                                    |
+| Second day     | **Signs**: after filing, plant one sign on any plot ("Struck gold here", "Sheriff's trap"…). It carries your name and your record of honest signs. Tap a board to read it                                                                 |
 | Any time       | **Try the Sheriff's desk**: the whole desk, as a try-out that posts nothing                                                                                                                                                               |
-| Third day      | **The surveyor**: trade one claim to learn a plot's exact gold: a check on a riddle guess, or on a suspect paper                                                                                                                          |
 
 ## Reddit features
 

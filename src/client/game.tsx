@@ -52,7 +52,6 @@ import {
   postPractice,
   postShare,
   postSign,
-  postSurvey,
 } from './api';
 import { MapView, type Layer, type Plan } from './MapView';
 import {
@@ -230,12 +229,15 @@ const Header = ({
   sheriff,
   streak,
   tag,
+  pitch = false,
   help,
 }: {
   day: number;
   sheriff: string;
   streak: number;
   tag?: string;
+  /** The game in one line, for a first visit. */
+  pitch?: boolean;
   help: Help;
 }) => (
   <header className="bar">
@@ -249,6 +251,12 @@ const Header = ({
         )}
         {tag ?? `Day ${day}`} &middot; {mapBy(sheriff)}
       </p>
+      {pitch && (
+        <p className="pitch-line">
+          Walk the riddle to the gold. Stake 3 plots. Gold is split with
+          everyone who digs there.
+        </p>
+      )}
     </div>
     <div className="bar-side">
       <div className="help">
@@ -303,21 +311,6 @@ const glossed = (line: string): ReactNode => {
   return parts;
 };
 
-/** Whether a media query holds, kept up to date as the window changes. */
-const useMedia = (query: string): boolean => {
-  const [hit, setHit] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const update = () => setHit(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, [query]);
-  return hit;
-};
-
-/** A phone too short to show a whole riddle and a readable map together. */
-const SHORT_SCREEN = '(max-width: 759px)';
-
 const Riddle = ({
   lines,
   folded,
@@ -333,13 +326,14 @@ const Riddle = ({
   onTrace?: (() => void) | undefined;
   /**
    * Plain-English notes on the frontier phrases, behind a switch: 'on' to
-   * start with them shown (the practice dig), 'off' to leave the riddle
-   * its bite. Absent: no switch.
+   * start with them shown, 'off' to leave the riddle its bite. Absent: no
+   * switch.
    */
   notes?: 'on' | 'off';
   /**
-   * A first walk, one beat at a time: only verse lines `from` up to `to` are
-   * shown, in a box of fixed height, so the map below never moves.
+   * A first walk: verse lines `from` up to `to` are the ones to walk now.
+   * Every line still shows; lines walked are struck off and lines to come
+   * are faint, so the riddle never changes size.
    */
   focus?: { from: number; to: number; label: string } | undefined;
 }) => {
@@ -349,23 +343,16 @@ const Riddle = ({
   );
   const [walked, setWalked] = useState<number[]>([]);
   const [gloss, setGloss] = useState(notes === 'on');
-  const [all, setAll] = useState(false);
-  const short = useMedia(SHORT_SCREEN);
   const intro = lines[0]?.endsWith(':') ? lines[0] : null;
   const verse = intro ? lines.slice(1) : lines;
-  const every = verse.map((_, i) => i);
-  // On a short phone the riddle shows two lines at a time: the next two not
-  // yet struck off. The map keeps the room, and the riddle is worked through
-  // line by line.
-  const windowed = short && !all && !focus && !folded && verse.length > 3;
-  const unwalked = every.filter((i) => !walked.includes(i));
-  const shown = focus
-    ? every.filter((i) => i >= focus.from && i < focus.to)
-    : windowed
-      ? unwalked.length >= 2
-        ? unwalked.slice(0, 2)
-        : every.slice(-2)
-      : every;
+  const stage = (i: number): 'done' | 'now' | 'later' | undefined =>
+    !focus
+      ? undefined
+      : i < focus.from
+        ? 'done'
+        : i < focus.to
+          ? 'now'
+          : 'later';
   return (
     <section className="riddle">
       <div className="riddle-top">
@@ -376,14 +363,7 @@ const Riddle = ({
         >
           <span>The riddle</span>
           <span className="riddle-hint">
-            {/* Beside the Trace switch there is no room for the strike-off hint. */}
-            {!open
-              ? 'show'
-              : focus
-                ? focus.label
-                : onTrace
-                  ? ''
-                  : 'tap a line to strike it off'}
+            {!open ? 'show' : focus ? focus.label : ''}
           </span>
         </button>
         {onTrace && (
@@ -407,25 +387,14 @@ const Riddle = ({
       </div>
       {open && (
         <>
-          {windowed || (short && all && !focus && !folded) ? (
-            <p className="riddle-intro window-bar">
-              <span>
-                {windowed
-                  ? `Lines ${(shown[0] ?? 0) + 1}–${(shown[1] ?? 0) + 1} of ${verse.length}. Tap a walked line for the next.`
-                  : `All ${verse.length} lines.`}
-              </span>
-              <button className="link" onClick={() => setAll(!all)}>
-                {windowed ? 'All lines' : 'Two at a time'}
-              </button>
-            </p>
-          ) : (
-            intro && !focus && <p className="riddle-intro">{intro}</p>
-          )}
-          <ol className={focus ? 'verse focus' : 'verse'}>
-            {shown.map((i) => (
-              <li key={i}>
+          {intro && <p className="riddle-intro">{intro}</p>}
+          <ol className="verse">
+            {verse.map((line, i) => (
+              <li key={i} className={stage(i)}>
                 <button
-                  aria-pressed={!focus && walked.includes(i)}
+                  aria-pressed={
+                    focus ? stage(i) === 'done' : walked.includes(i)
+                  }
                   onClick={() => {
                     if (focus) return;
                     setWalked(
@@ -435,7 +404,7 @@ const Riddle = ({
                     );
                   }}
                 >
-                  {gloss ? glossed(verse[i] ?? '') : (verse[i] ?? '')}
+                  {gloss ? glossed(line) : line}
                 </button>
               </li>
             ))}
@@ -551,15 +520,13 @@ const coachTip = (
   // Kept short so every tip fits the same box and the map never jumps.
   if (picks === 0)
     return assayClue
-      ? 'Walk the riddle with Trace on map, then tap Assays and dig the neighbour whose clean seal promises most.'
+      ? 'Trace the riddle, then tap Clues: dig the neighbour with the best clean paper.'
       : practice
-        ? 'A warm-up on yesterday’s map. Tap Trace on map and walk the riddle to where it ends.'
-        : 'Tap Trace on map and walk the riddle turn by turn. Stake the plot where it ends.';
-  if (picks === 1)
-    return 'Two more. Gold is split between diggers: tap Crowd and pick plots where few dig.';
-  if (picks < need)
-    return 'One more. Your three shares add up, so this pick counts as much as the riddle.';
-  return `Ready. Tap ${cta}. Tap a stake again to pull it.`;
+        ? 'Tap Trace on map and walk the riddle to the gold.'
+        : 'Tap Trace on map, walk the riddle, stake where it ends.';
+  if (picks === 1) return 'Two more. Tap Clues: pick plots where few dig.';
+  if (picks < need) return 'One more plot.';
+  return `Ready: tap ${cta}.`;
 };
 
 /** What a free trace asks for next. */
@@ -568,7 +535,7 @@ const traceTip = (corners: number, offLandmark: boolean): string =>
     ? offLandmark
       ? 'A riddle always begins at a landmark. Tap one.'
       : 'Tap the landmark where the riddle begins.'
-    : 'Tap where each leg ends. Tap the end again to step back.';
+    : 'Tap where each line ends. Tap the end again to undo.';
 
 /**
  * The coach's line during a first walk of the practice riddle, where every
@@ -582,29 +549,28 @@ const guideTip = (
 ): string => {
   const want = guide.corners[at];
   if (want === undefined)
-    return 'That is the whole walk. The Mother Lode lies where it ends: stake it.';
+    return 'That is the walk. The gold lies where it ends: stake it.';
   if (miss && miss.n >= 2)
     return at === 0
-      ? `It starts at ${plotLabel(want)}, ringed on the map. Tap it.`
-      : `This line ends at ${plotLabel(want)}, ringed on the map. Tap it.`;
+      ? `It starts at ${plotLabel(want)}, ringed. Tap it.`
+      : `This line ends at ${plotLabel(want)}, ringed. Tap it.`;
   if (at === 0) {
     if (!miss)
       return guide.starts.length > 1
-        ? 'Yesterday’s riddle, a line at a time. Two ringed landmarks fit line one; line two says which. Tap it.'
-        : 'Yesterday’s riddle, a line at a time. Tap the ringed landmark it starts at.';
+        ? 'Two ringed landmarks fit. The second line says which: tap it.'
+        : 'Tap the ringed landmark the riddle starts at.';
     return guide.starts.includes(miss.cell)
-      ? 'That is its twin. The second line tells them apart: read it again.'
-      : 'The riddle starts at a ringed landmark. Tap one.';
+      ? 'That is its twin. Read the second line again.'
+      : 'It starts at a ringed landmark. Tap one.';
   }
   if (papers && at === guide.corners.length - 1)
     return miss
-      ? 'Not that one. A red blot is a forgery: take the clean seal with the biggest numbers.'
-      : 'Last line: tap Assays, then the neighbour (N, S, E or W) whose ringed, ticked paper promises most.';
-  if (miss)
-    return 'Not there. Check the direction and the count, then tap where the line ends.';
+      ? 'Not that one. A red blot is forged: take the best clean paper.'
+      : 'Last line: tap Clues, then the neighbour with the best clean paper.';
+  if (miss) return 'Not there. Check the direction and the count.';
   return at === 1
-    ? 'Good. Now walk the next line from there: tap the plot where it ends.'
-    : 'On you go. Tap the plot where this line ends.';
+    ? 'Good. Walk the next line: tap where it ends.'
+    : 'Tap where this line ends.';
 };
 
 type StakingProps = {
@@ -628,23 +594,19 @@ type StakingProps = {
   filers?: number;
   signs: readonly SignView[];
   survey: { cell: number; gold: number; atLeast: boolean } | null;
-  /** Absent on the practice dig, and until a player has a few days behind them. */
+  /** Kept for a survey sent before the surveyor was retired. */
   onSurvey?: ((cell: number) => void) | undefined;
-  /** Mark the surveyor link NEW until the player has used it once. */
-  surveyNew?: boolean;
   onFile: (picks: number[]) => void;
 };
 
 /** A try-out of the Sheriff's desk draws for a day this far ahead. */
 const SHERIFF_AHEAD = 2;
 
-/** Days of play before the surveyor appears, so a first visit stays simple. */
-const SURVEY_AFTER = 2;
 /**
- * Signs come with the first real day: a sign is planted after filing, so it
- * adds nothing to a first dig, and a new player meets other players at once.
+ * Signs come from the second real day, once the daily loop is familiar: a
+ * first real day has nothing to learn but the dig itself.
  */
-const SIGNS_AFTER = 0;
+const SIGNS_AFTER = 1;
 
 /** Pick plots on a map. Used for both the practice dig and the real one. */
 const Staking = ({
@@ -662,7 +624,6 @@ const Staking = ({
   signs,
   survey,
   onSurvey,
-  surveyNew = false,
   onFile,
 }: StakingProps) => {
   const shape = verseShape(map.riddle);
@@ -821,29 +782,10 @@ const Staking = ({
   const surveyLine = survey ? surveyReport(survey) : null;
 
   const blocked = last !== null && full && !picks.includes(last);
+  const showCoach = coach && !surveying && (last === null || tracing);
 
   return (
     <>
-      <Riddle
-        // Once a first walk is done the riddle has done its work: it folds
-        // away, and the map keeps the room for the other two claims.
-        key={guide && walkOver ? 'walked' : 'riddle'}
-        folded={guide !== undefined && walkOver}
-        lines={map.riddle}
-        notes={gloss ? 'on' : 'off'}
-        tracing={tracing}
-        focus={focus}
-        onTrace={
-          guiding
-            ? undefined
-            : () => {
-                setTracing(!tracing);
-                setSurveying(false);
-                setLast(null);
-                setMiss(null);
-              }
-        }
-      />
       <div className="map-wrap">
         <MapView
           map={map}
@@ -854,10 +796,12 @@ const Staking = ({
           plan={plan}
           pulse={pulse}
           onSignTap={setLast}
+          papers={layers}
         />
       </div>
 
-      {coach && !surveying && (
+      {/* One message line under the map: the coach's tip, or what is tapped. */}
+      {showCoach ? (
         <p className="coach" aria-live="polite">
           <span>
             {guiding && guide
@@ -870,22 +814,7 @@ const Staking = ({
             No more tips
           </button>
         </p>
-      )}
-
-      <section className="card ledger" aria-label="Your claims">
-        <p className="card-head">
-          <span>
-            Your claims
-            {filers !== undefined && ` · ${filers} filed today`}
-          </span>
-          <span>
-            {picks.length} of {need} staked
-          </span>
-        </p>
-        <Rows rows={rows} pickable />
-      </section>
-
-      {surveying ? (
+      ) : surveying ? (
         <div className="note ask" aria-live="polite">
           <span>
             {last === null
@@ -905,8 +834,8 @@ const Staking = ({
       ) : tracing ? (
         <div className="note ask" aria-live="polite">
           <span>
-            {!coach && `${traceTip(trace.length, miss !== null)} `}
-            {!guiding && trace.length > 0 && (
+            {`${traceTip(trace.length, miss !== null)} `}
+            {trace.length > 0 && (
               <button
                 className="link"
                 onClick={() => {
@@ -922,19 +851,10 @@ const Staking = ({
       ) : (
         <p className="note" aria-live="polite">
           {last === null ? (
-            layer === 'crowd' ? (
-              <span>
-                {filers === undefined
-                  ? 'Diggers on each plot so far.'
-                  : filers === 0
-                    ? 'Townsfolk on each plot so far; players join as they file.'
-                    : `Diggers on each plot so far: townsfolk and ${filers === 1 ? 'one player' : `${filers} players`}.`}{' '}
-                The Mother Lode’s own work by night and pitch no tents.
-              </span>
-            ) : surveyLine ? (
+            surveyLine ? (
               <span className="report">{surveyLine}</span>
             ) : (
-              !coach && <span>{hint}</span>
+              <span>{hint}</span>
             )
           ) : blocked ? (
             <span>
@@ -963,35 +883,51 @@ const Staking = ({
         </p>
       )}
 
+      <Riddle
+        lines={map.riddle}
+        notes={gloss ? 'on' : 'off'}
+        tracing={tracing}
+        focus={focus}
+        onTrace={
+          guiding
+            ? undefined
+            : () => {
+                setTracing(!tracing);
+                setSurveying(false);
+                setLast(null);
+                setMiss(null);
+              }
+        }
+      />
+
+      <section className="card ledger" aria-label="Your claims">
+        <p className="card-head">
+          <span>
+            Your claims
+            {filers !== undefined && ` · ${filers} filed today`}
+          </span>
+          <span>
+            {picks.length} of {need} staked
+          </span>
+        </p>
+        <Rows rows={rows} pickable />
+      </section>
+
       <footer className="controls">
-        {(layers || map.camps) && (
-          <div
-            className="seg"
-            role="group"
-            aria-label="Evidence shown on the map"
-          >
+        {(layers || map.diggers) && (
+          <div className="seg" role="group" aria-label="What the map shows">
             <button
               aria-pressed={layer === 'ground'}
               onClick={() => setLayer('ground')}
             >
               Ground
             </button>
-            {layers && (
-              <button
-                aria-pressed={layer === 'assay'}
-                onClick={() => setLayer('assay')}
-              >
-                Assays
-              </button>
-            )}
-            {map.camps && (
-              <button
-                aria-pressed={layer === 'crowd'}
-                onClick={() => setLayer('crowd')}
-              >
-                Crowd
-              </button>
-            )}
+            <button
+              aria-pressed={layer === 'assay'}
+              onClick={() => setLayer('assay')}
+            >
+              Clues
+            </button>
           </div>
         )}
         {surveying ? (
@@ -1019,7 +955,7 @@ const Staking = ({
               if (canStakeTrace && traceEnd !== undefined)
                 setPicked([...picks, traceEnd]);
               // The last line is read on the papers: open them.
-              if (papersEnd && trace.length > 1 && layers) setLayer('assay');
+              if (papersEnd && trace.length > 1) setLayer('assay');
               setTracing(false);
               setWalkOver(true);
               setMiss(null);
@@ -1046,20 +982,6 @@ const Staking = ({
           </button>
         )}
       </footer>
-      {onSurvey && !survey && !surveying && (
-        <button
-          className="link under"
-          onClick={() => {
-            setLast(null);
-            setTracing(false);
-            setMiss(null);
-            setSurveying(true);
-          }}
-        >
-          {surveyNew && <span className="new-tag">New</span>}
-          Send a surveyor instead of one claim
-        </button>
-      )}
     </>
   );
 };
@@ -1699,8 +1621,6 @@ export const App = () => {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [newsShown, setNewsShown] = useState<string | null>(null);
-  // NEW on the surveyor's link, for the first visit that shows it.
-  const [surveyNew] = useState(() => !newsSeen('surveyor'));
   // The screen the Sheriff came back to after posting: it says so there, once.
   const [postedOn, setPostedOn] = useState<Screen | null>(null);
   const [sheet, setSheet] = useState<'tutorial' | 'key' | 'badge' | null>(null);
@@ -1788,12 +1708,6 @@ export const App = () => {
   useEffect(() => {
     if (newsShown) markNewsSeen(newsShown);
   }, [newsShown]);
-  // So does the surveyor's tag, which sits on its own link.
-  const surveyOnScreen =
-    screen.at === 'stake' && (state?.me.days ?? 0) >= SURVEY_AFTER;
-  useEffect(() => {
-    if (surveyOnScreen) markNewsSeen('surveyor');
-  }, [surveyOnScreen]);
 
   useEffect(() => {
     if (!toast) return;
@@ -1859,7 +1773,7 @@ export const App = () => {
       [
         'assays',
         true,
-        'Assay papers. Tap Assays to read each plot’s gold on paper. A ringed seal with a tick is honest; a red blot is forged.',
+        'Clues: each plot’s gold on paper, and how many dig it. A red blot means forged.',
       ],
       [
         'signs',
@@ -1976,6 +1890,7 @@ export const App = () => {
             sheriff={state.practiceMap.sheriff}
             streak={0}
             tag="Practice · yesterday"
+            pitch
             help={help}
           />
           <Staking
@@ -2015,6 +1930,7 @@ export const App = () => {
             day={map.day}
             sheriff={map.sheriff}
             streak={me.streak}
+            pitch={me.days === 0}
             help={help}
           />
           <Staking
@@ -2038,30 +1954,10 @@ export const App = () => {
             cta="File claims"
             busy={busy}
             need={state.claimsNeeded}
-            // A first real day starts with Plain words on, like the practice.
-            gloss={me.days === 0}
+            // The first three real days start with Plain words on.
+            gloss={me.days <= 2}
             signs={me.days >= SIGNS_AFTER ? state.signs : []}
             survey={state.mySurvey}
-            surveyNew={surveyNew}
-            onSurvey={
-              me.days >= SURVEY_AFTER
-                ? (cell) =>
-                    void run(async () => {
-                      const res = await postSurvey(cell);
-                      // Used once is learned: no need for the hint again.
-                      markNewsSeen('surveyor');
-                      setState({
-                        ...state,
-                        mySurvey: {
-                          cell: res.cell,
-                          gold: res.gold,
-                          atLeast: res.atLeast,
-                        },
-                        claimsNeeded: CLAIMS_PER_DAY - 1,
-                      });
-                    })
-                : undefined
-            }
             onFile={(picks) =>
               run(async () => {
                 await postClaim(picks);

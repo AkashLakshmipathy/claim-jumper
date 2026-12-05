@@ -8,7 +8,6 @@ import {
   KIND_NAMES,
   Stake,
   MapView,
-  Tent,
 } from './MapView';
 import type { LandmarkKind } from '../shared/types';
 import { setSound, soundOn } from './sound';
@@ -412,23 +411,12 @@ export const MapKey = ({
       />
       <Tile
         art={
-          <Swatch>
-            <Tent x={22} y={62} />
-            <Tent x={52} y={62} />
+          <Swatch full>
+            <DiggerBadge cell={0} n={4} alone />
           </Swatch>
         }
-        label="Crowd: diggers’ tents"
+        label="Diggers so far (Clues)"
       />
-      {!simple && (
-        <Tile
-          art={
-            <Swatch full>
-              <DiggerBadge cell={0} n={4} />
-            </Swatch>
-          }
-          label="Diggers so far, on Assays"
-        />
-      )}
       {!simple && <Tile art={<Signpost />} label="A player’s sign" />}
     </ul>
     <SoundSwitch />
@@ -483,8 +471,7 @@ const PAGES: readonly Page[] = [
         Each day, tap <strong>3 plots</strong> on the map and file your claims.
         Gold in a plot is <strong>split between everyone who digs it</strong>:
         twenty townsfolk, five of them named rivals, and every player. Tap{' '}
-        <strong>Crowd</strong> to see who digs where so far. The crowd grows all
-        day, so a late filer sees more of it.
+        <strong>Clues</strong> to see how many dig each plot so far.
       </>
     ),
   },
@@ -519,10 +506,11 @@ const PAGES: readonly Page[] = [
     text: (
       <>
         Under the map, switch what it shows: <strong>Ground</strong> (how much
-        glitters) and, from your first real day, <strong>Assays</strong> (the
-        gold on paper). The Sheriff plants lies: fool&rsquo;s gold that glitters
-        pale, rich veins under bare rock, forged papers with a red blot for a
-        seal. Tap <strong>Key</strong> to see every mark.
+        glitters) and <strong>Clues</strong> (how many dig each plot and, from
+        your first real day, the gold on paper). The Sheriff plants lies:
+        fool&rsquo;s gold that glitters pale, rich veins under bare rock, forged
+        papers with a red blot for a seal. Tap <strong>Key</strong> to see every
+        mark.
       </>
     ),
   },

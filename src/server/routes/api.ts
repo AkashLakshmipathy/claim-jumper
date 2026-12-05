@@ -16,14 +16,25 @@ export const api = buildApi(async () => {
       const target = (await postOfDay(day)) ?? postId;
       if (!target) throw new GameError('That day has no post to comment on.');
       // Posted from the player's own account, only when they press Share.
-      const posted = await reddit.submitComment({
-        id: target,
-        text,
-        runAs: 'USER',
-      });
+      // If Reddit will not post for the player, the app posts it instead,
+      // with the player's name on the first line.
+      const posted = await reddit
+        .submitComment({ id: target, text, runAs: 'USER' })
+        .catch(async (error: unknown) => {
+          console.error(`Comment as player failed: ${String(error)}`);
+          return reddit.submitComment({
+            id: target,
+            text: name
+              ? `u/${name} reports:
+
+${text}`
+              : text,
+            runAs: 'APP',
+          });
+        });
       // Where Reddit posts it from the app's account instead, the comment
       // says whose it is, so it never reads as the app talking about itself.
-      if (name && posted.authorName !== name) {
+      if (name && posted.authorName !== name && !posted.body.startsWith('u/')) {
         await posted
           .edit({
             text: `u/${name} reports:
