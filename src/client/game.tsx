@@ -284,8 +284,10 @@ const glossed = (line: string): ReactNode => {
   while (rest.length > 0) {
     let at = -1;
     let hit: readonly [string, string] | undefined;
+    // Phrases match whatever their capitals: a line may start with one.
+    const lower = rest.toLowerCase();
     for (const g of GLOSSES) {
-      const i = rest.indexOf(g[0]);
+      const i = lower.indexOf(g[0].toLowerCase());
       if (i >= 0 && (at < 0 || i < at)) {
         at = i;
         hit = g;
@@ -636,7 +638,27 @@ const Staking = ({
     practice && map.guide && map.guide.corners.length === shape.legs + 1
       ? map.guide
       : undefined;
-  const [picked, setPicked] = useState<number[]>([]);
+  // Stakes not yet filed survive a reload, per map.
+  const stakesKey = `claim-jumper:stakes:${practice ? 'p' : 'd'}${map.day}`;
+  const [picked, setPicked] = useState<number[]>(() => {
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(stakesKey) ?? '[]');
+      return Array.isArray(raw)
+        ? raw.filter(
+            (c): c is number => Number.isInteger(c) && c >= 0 && c < 25
+          )
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(stakesKey, JSON.stringify(picked));
+    } catch {
+      // Storage blocked: stakes last as long as the page.
+    }
+  }, [stakesKey, picked]);
   const [layer, setLayer] = useState<Layer>('ground');
   const [last, setLast] = useState<number | null>(null);
   const [surveying, setSurveying] = useState(false);
@@ -980,6 +1002,11 @@ const Staking = ({
             disabled={!full || busy}
             onClick={() => {
               wakeSound();
+              try {
+                localStorage.removeItem(stakesKey);
+              } catch {
+                // Nothing to clear.
+              }
               onFile(picks);
             }}
           >

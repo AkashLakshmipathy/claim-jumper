@@ -476,6 +476,8 @@ export const getState = async (
       ? (await store.hGet(sharedFiledKey(today), user.id)) !== undefined
       : false,
     yesterdayFinders: yesterday.counts[yesterdayMap.lode] ?? null,
+    dugYesterday:
+      user !== null && yesterday.entries.some((e) => e.id === user.id),
     practiceMap:
       isNew && day === today && !iAmSheriff
         ? {

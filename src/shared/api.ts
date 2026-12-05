@@ -52,6 +52,8 @@ export type StateResponse = {
   } | null;
   /** How many dug yesterday's Mother Lode, locals included. A hook for the feed. */
   yesterdayFinders: number | null;
+  /** This player filed claims yesterday: a result is waiting for them. */
+  dugYesterday: boolean;
   /** Yesterday's map, offered to new players as an instant practice dig. */
   practiceMap: PublicMap | null;
   /** Real players who have filed claims on `postDay` so far. */

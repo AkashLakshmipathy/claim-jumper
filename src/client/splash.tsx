@@ -47,9 +47,13 @@ export const Splash = () => {
         state.myPicks
         ? 'See how your dig went'
         : 'Play today’s map'
-      : state.myPicks
-        ? 'View your claims'
-        : 'Stake your claims';
+      : state.iAmSheriff
+        ? 'Watch your map'
+        : state.myPicks
+          ? 'View your claims'
+          : state.dugYesterday
+            ? 'See if you held'
+            : 'Stake your claims';
 
   return (
     <main className="splash">
@@ -86,23 +90,27 @@ export const Splash = () => {
         {/* One line that gives a reason to tap: your own stake first, else the town's. */}
         {state && state.open && (
           <p className="fine">
-            {state.myPicks
-              ? `${
-                  state.myLode
-                    ? 'You struck the Mother Lode'
-                    : 'Your claims are filed'
-                }${
-                  state.standing && state.standing.rank > 0
-                    ? `: ${place(state.standing.rank)} so far. Will you hold it at midnight UTC?`
-                    : '. The split comes at midnight UTC.'
-                }`
-              : state.me.streak > 0
-                ? `Your ${state.me.streak}-day streak is waiting.`
-                : state.yesterdayFinders === null
-                  ? ''
-                  : state.yesterdayFinders <= 3
-                    ? `Only ${state.yesterdayFinders} found yesterday’s Mother Lode.`
-                    : `${state.yesterdayFinders} found yesterday’s Mother Lode.`}
+            {state.iAmSheriff
+              ? 'You’re the Sheriff today: your traps are set. See who walks into them.'
+              : state.myPicks
+                ? `${
+                    state.myLode
+                      ? 'You struck the Mother Lode'
+                      : 'Your claims are filed'
+                  }${
+                    state.standing && state.standing.rank > 0
+                      ? `: ${place(state.standing.rank)} so far. Will you hold it at midnight UTC?`
+                      : '. The split comes at midnight UTC.'
+                  }`
+                : state.dugYesterday
+                  ? 'Did you hold your place yesterday, or were you jumped?'
+                  : state.me.streak > 0
+                    ? `Your ${state.me.streak}-day streak is waiting.`
+                    : state.yesterdayFinders === null
+                      ? ''
+                      : state.yesterdayFinders <= 3
+                        ? `Only ${state.yesterdayFinders} found yesterday’s Mother Lode.`
+                        : `${state.yesterdayFinders} found yesterday’s Mother Lode.`}
           </p>
         )}
       </div>

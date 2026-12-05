@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   buildFromDesign,
   KINDS,
@@ -6,6 +6,7 @@ import {
   MAX_LANDMARKS,
   MAX_LEGS,
   MAX_VARIANT,
+  parseDesign,
   toPublicMap,
   type Design,
 } from '../shared/map';
@@ -83,6 +84,27 @@ type Props = {
   tryout?: boolean;
 };
 
+const DRAFT_KEY = 'claim-jumper:desk-draft:';
+
+/** A map in progress, kept on this device until it is posted. */
+const loadDraft = (key: string): Design | null => {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY + key);
+    return raw === null ? null : parseDesign(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+};
+
+const saveDraft = (key: string, design: Design | null): void => {
+  try {
+    if (design === null) localStorage.removeItem(DRAFT_KEY + key);
+    else localStorage.setItem(DRAFT_KEY + key, JSON.stringify(design));
+  } catch {
+    // Storage blocked: the draft lasts as long as the page.
+  }
+};
+
 export const SheriffEditor = ({
   day,
   sheriff,
@@ -92,7 +114,15 @@ export const SheriffEditor = ({
   onPosted,
   tryout = false,
 }: Props) => {
-  const [design, setDesign] = useState<Design>(initial);
+  // A draft survives a reload or Close; the try-out keeps its own.
+  const draftKey = tryout ? 'tryout' : String(day);
+  const [design, setDesign] = useState<Design>(
+    () => loadDraft(draftKey) ?? initial
+  );
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (touched) saveDraft(draftKey, design);
+  }, [touched, draftKey, design]);
   const [tab, setTab] = useState<Tab>('land');
   const [kind, setKind] = useState<LandmarkKind>('well');
   const [tool, setTool] = useState<TrickTool>('fools');
@@ -147,6 +177,7 @@ export const SheriffEditor = ({
 
   const update = (patch: Partial<Design>) => {
     setNote(null);
+    setTouched(true);
     setDesign((d) => ({ ...d, ...patch }));
   };
 
@@ -240,6 +271,7 @@ export const SheriffEditor = ({
     setBusy(true);
     try {
       const res = await postDesign(design);
+      saveDraft(draftKey, null);
       onPosted(res.day);
     } catch (error) {
       setNote(

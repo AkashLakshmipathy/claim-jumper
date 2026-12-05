@@ -232,8 +232,8 @@ h1 {
 }
 
 .help button {
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 40px;
+  min-height: 40px;
   padding: 0 9px;
   border: 1.5px solid var(--ink);
   border-radius: 3px;
@@ -992,7 +992,7 @@ h1 {
   border: 1.5px solid var(--ink);
   border-radius: 3px;
   padding: 4px 8px;
-  min-height: 32px;
+  min-height: 40px;
   font-size: 0.76rem;
   background: var(--paper);
   cursor: pointer;
@@ -1934,4 +1934,33 @@ html:not(.motion) .card.dug .race {
   font-size: 0.8rem;
   line-height: 1.25;
   color: var(--ink);
+}
+
+/* Small controls keep their look but get a finger-sized hit area: at least
+   40px each way, reaching past the visible edge. */
+.notes-switch,
+.slot-x,
+.card > .link,
+.link.teaser,
+.note .link {
+  position: relative;
+}
+
+.notes-switch::after,
+.slot-x::after,
+.card > .link::after,
+.link.teaser::after,
+.note .link::after {
+  content: '';
+  position: absolute;
+  inset: -10px -4px;
+}
+
+.slot-x::after {
+  inset: -6px;
+}
+
+/* A headline breaks between words in balance, never leaving one alone. */
+.big {
+  text-wrap: balance;
 }
