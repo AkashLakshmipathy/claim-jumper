@@ -396,11 +396,37 @@ describe('sheriff', () => {
 describe('sharing and the Sheriff’s result', () => {
   it('names the players who jumped a claim after it was filed', async () => {
     const store = memoryStore();
+    // A rich plot that is not the lode, so the jump costs Bob gold.
+    const map = generateMap(3);
+    // The plot where one more digger costs the most: rich, and few townsfolk.
+    const locals = localsCounts(map);
+    const cost = (c: number) =>
+      c === map.lode
+        ? -1
+        : Math.round((map.gold[c] ?? 0) / ((locals[c] ?? 0) + 1)) -
+          Math.round((map.gold[c] ?? 0) / ((locals[c] ?? 0) + 2));
+    const rich =
+      map.gold.map((_, c) => c).sort((a, b) => cost(b) - cost(a))[0] ?? 0;
+    const others = [0, 1, 2, 3, 4, 5, 6, 7].filter(
+      (c) => c !== rich && c !== map.lode
+    );
     // Bob files first, Ann after him: only Ann jumped a claim.
-    await fileClaim(store, bob, 3, [2, 4, 9], at(3, 8));
-    await fileClaim(store, ann, 3, [2, 5, 6], at(3, 20));
+    await fileClaim(
+      store,
+      bob,
+      3,
+      [rich, others[0] ?? 0, others[1] ?? 1],
+      at(3, 8)
+    );
+    await fileClaim(
+      store,
+      ann,
+      3,
+      [rich, others[2] ?? 2, others[3] ?? 3],
+      at(3, 20)
+    );
     const early = await getReveal(store, bob, 3, at(4));
-    expect(early.jumps).toEqual([{ cell: 2, names: ['ann'] }]);
+    expect(early.jumps).toEqual([{ cell: rich, names: ['ann'] }]);
     expect(early.filedRank).not.toBeNull();
     expect((await getReveal(store, ann, 3, at(4))).jumps).toEqual([]);
     // The share comment tells the same story, by name.

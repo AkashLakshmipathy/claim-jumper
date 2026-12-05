@@ -524,8 +524,10 @@ const coachTip = (
       : practice
         ? 'Tap Trace on map and walk the riddle to the gold.'
         : 'Tap Trace on map, walk the riddle, stake where it ends.';
-  if (picks === 1) return 'Two more. Tap Clues: pick plots where few dig.';
-  if (picks < need) return 'One more plot.';
+  if (picks === 1)
+    return 'Two more. The number on a plot is how many dig it: pick quiet ones.';
+  if (picks < need)
+    return 'One more. The lode pays each finder up to 30, so these picks matter.';
   return `Ready: tap ${cta}.`;
 };
 
@@ -782,7 +784,10 @@ const Staking = ({
   const surveyLine = survey ? surveyReport(survey) : null;
 
   const blocked = last !== null && full && !picks.includes(last);
-  const showCoach = coach && !surveying && (last === null || tracing);
+  // While coaching, the tip stays up as plots are staked; tapping a plot
+  // that is not staked shows its details instead.
+  const showCoach =
+    coach && !surveying && (last === null || tracing || picks.includes(last));
 
   return (
     <>
@@ -1773,7 +1778,7 @@ export const App = () => {
       [
         'assays',
         true,
-        'Clues: each plot’s gold on paper, and how many dig it. A red blot means forged.',
+        'Clues: each plot’s gold on paper. A red blot means forged.',
       ],
       [
         'signs',

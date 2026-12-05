@@ -709,8 +709,13 @@ export const generateRiddle = (
     // terrain still gets a riddle.
     const wished = attempt < 10000;
     const steps: Step[] = [randomStart(rng, terrain)];
+    // "Never" holds even after the day's other wishes give way.
     const besideLeg =
-      wished && wish.beside !== undefined ? wish.beside : rng() < 0.35;
+      wish.beside === false
+        ? false
+        : wished && wish.beside !== undefined
+          ? wish.beside
+          : rng() < 0.35;
     const least = wished ? (wish.minMoves ?? 2) : 2;
     // Three legs at most: with the start and the closing line, a verse a
     // phone can show without scrolling.

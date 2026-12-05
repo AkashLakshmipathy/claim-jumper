@@ -350,7 +350,9 @@ export const randomDesign = (day: number): Design => {
       !taken.has(cell) && !isRiver(terrain, cell) && !isRail(terrain, cell),
     {
       theme: themes[day % themes.length] ?? 'river',
-      beside: day % 3 === 0,
+      // A daily riddle always ends on the gold itself, never on the papers:
+      // one less thing to learn. A Sheriff may still write a papers ending.
+      beside: false,
       minMoves: day % 5 === 0 ? 2 : 3,
     }
   );

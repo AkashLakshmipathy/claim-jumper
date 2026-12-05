@@ -46,10 +46,10 @@ The riddle starts at a landmark and walks across the map:
   the bell keeps the hours"), or at the edge of the map.
 - Each day asks something different of its riddle: the river one day, a
   landmark the next, then the railway, then the edge.
-- One day in three, the riddle ends **on the papers**: "Of the plots beside you,
-  dig where the clean-sealed paper promises most." The walk brings you to a
-  spot, and only the assays tell you which neighbouring plot (north, south,
-  east or west; never diagonal) holds the lode.
+- A daily riddle always ends on the gold plot itself. A Sheriff may write
+  one that ends **on the papers** ("Of the plots beside you, dig where the
+  clean-sealed paper promises most"): then only the assays tell which
+  neighbouring plot holds the lode.
 - Tap **Trace on map** and walk the riddle yourself: tap the landmark where
   it begins, then the spot where each leg ends, and a dashed trail follows
   you across the map. Tap the end again to step back. When the trail ends,
@@ -72,7 +72,8 @@ Tap three plots on the map. One should be where the riddle ends; the other
 two are your read of the land:
 
 - **Ground**: glitter shows gold near the surface. Pale, brassy glitter is
-  fool's gold and holds nothing.
+  fool's gold and holds nothing. A small dark disc in each plot's corner
+  shows how many dig it so far.
 - **Clues**: each plot's assay paper (from your first real day) and a small
   dark disc with how many dig it so far. A ringed seal with a tick is honest;
   a red blot is a forgery. Twenty townsfolk ("locals", five of them named
@@ -145,12 +146,12 @@ how many claims their traps have caught so far. If the Sheriff does not draw a m
 The first visit is kept simple, and new tools arrive one per day, each with
 a one-line "NEW" hint:
 
-| When           | What appears                                                                                                                                                                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First visit    | A **practice dig** on yesterday's map, scored at once. The riddle is walked one line at a time: ringed landmarks show where it may start, each tap is checked, and a miss gets a nudge. Ground only, unless its riddle ends on the papers |
-| First real day | **Assay papers** on the Clues view, and a one-line summary of the game under the title                                                                                                                                                    |
-| Second day     | **Signs**: after filing, plant one sign on any plot ("Struck gold here", "Sheriff's trap"…). It carries your name and your record of honest signs. Tap a board to read it                                                                 |
-| Any time       | **Try the Sheriff's desk**: the whole desk, as a try-out that posts nothing                                                                                                                                                               |
+| When           | What appears                                                                                                                                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First visit    | A **practice dig** on yesterday's map, scored at once. The riddle is walked one line at a time: ringed landmarks show where it may start, each tap is checked, and a miss gets a nudge. Ground and digger counts |
+| First real day | **Assay papers** on the Clues view, and a one-line summary of the game under the title                                                                                                                           |
+| Second day     | **Signs**: after filing, plant one sign on any plot ("Struck gold here", "Sheriff's trap"…). It carries your name and your record of honest signs. Tap a board to read it                                        |
+| Any time       | **Try the Sheriff's desk**: the whole desk, as a try-out that posts nothing                                                                                                                                      |
 
 ## Reddit features
 

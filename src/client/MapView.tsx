@@ -349,14 +349,17 @@ export const DiggerBadge = ({
   cell,
   n,
   alone = false,
+  corner = false,
 }: {
   cell: number;
   n: number;
   /** No paper to pin it to: a bigger disc in the plot's lower half. */
   alone?: boolean;
+  /** On the ground view: a small disc in the plot's lower-right corner. */
+  corner?: boolean;
 }) => {
-  const x = xOf(cell) * CELL + (alone ? 50 : 90);
-  const y = yOf(cell) * CELL + (alone ? 72 : 47);
+  const x = xOf(cell) * CELL + (corner ? 87 : alone ? 50 : 90);
+  const y = yOf(cell) * CELL + (corner ? 86 : alone ? 72 : 47);
   return (
     <g>
       <circle cx={x} cy={y} r={alone ? 16 : 11} fill={INK} />
@@ -675,7 +678,17 @@ export const MapView = ({
             />
           ) : null;
         })}
-      {/* The crowd rides along on the assay view: papers and diggers together. */}
+      {/* The crowd rides along on every view: glitter or papers, and diggers. */}
+      {!truth &&
+        !bare &&
+        layer === 'ground' &&
+        map.diggers &&
+        cells.map((cell) => {
+          const n = map.diggers?.[cell] ?? 0;
+          return n > 0 ? (
+            <DiggerBadge key={`n${cell}`} cell={cell} n={n} corner />
+          ) : null;
+        })}
       {!truth &&
         !bare &&
         layer === 'assay' &&

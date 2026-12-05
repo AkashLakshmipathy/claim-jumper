@@ -247,13 +247,20 @@ describe('riddle', () => {
     }
   });
 
-  it('settles a "beside" clue by the papers, with one answer', () => {
-    let clues = 0;
+  it('never ends a daily riddle on the papers', () => {
     for (const day of DAYS) {
+      const map = generateMap(day);
+      expect(besideFrom(map.steps, map.path)).toBeNull();
+      expect(map.assayClue).toBe(false);
+    }
+  });
+
+  it('settles a "beside" clue by the papers, with one answer', () => {
+    // Only a Sheriff writes these now: a generated map and a papers ending.
+    for (const day of DAYS.slice(0, 60)) {
       const map = generateMap(day);
       const from = besideFrom(map.steps, map.path);
       if (from === null) continue;
-      clues++;
       expect(map.assayClue).toBe(true);
       const mid = (c: number) =>
         ((map.plots[c]?.assayLo ?? 0) + (map.plots[c]?.assayHi ?? 0)) / 2;
@@ -261,7 +268,6 @@ describe('riddle', () => {
       const best = Math.max(...clean.map(mid));
       expect(clean.filter((c) => mid(c) === best)).toEqual([map.lode]);
     }
-    expect(clues).toBeGreaterThan(40);
   });
 
   it('refuses a "beside" leg anywhere but last', () => {
@@ -500,8 +506,7 @@ describe('riddle variety', () => {
     }
     expect(repeats).toBeLessThan(12);
     expect(landmarks).toBeGreaterThan(20);
-    expect(papers).toBeGreaterThan(25);
-    expect(papers).toBeLessThan(60);
+    expect(papers).toBe(0);
   });
 
   it('walks to a landmark and stops on the first one in line', () => {
