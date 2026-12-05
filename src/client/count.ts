@@ -6,15 +6,12 @@ export const DIG_MS = 700;
 /** The FILED stamp lands this long after the last plot is dug. */
 export const STAMP_AFTER = 650;
 
-/** True when the player has asked their device for less motion. */
+/** True when prefers-reduced-motion is set. */
 export const stillMotion = (): boolean =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/**
- * Count a number up from zero after a wait. With `ms` of zero, or when the
- * player has asked for less motion, the number is simply there.
- */
+/** Counts up to `target` after `delay` ms; instant when `ms` is 0 or motion is reduced. */
 export const useCountUp = (target: number, delay = 450, ms = 700): number => {
   const still = ms <= 0 || stillMotion();
   const [value, setValue] = useState(still ? target : 0);

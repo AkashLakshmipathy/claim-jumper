@@ -1,7 +1,4 @@
-/**
- * The small slice of Redis the game needs. Devvit's `redis` client satisfies
- * this type directly. Tests and the local preview use `memoryStore`.
- */
+/** Redis subset the game uses. Devvit's `redis` satisfies it; tests use `memoryStore`. */
 export type Store = {
   get(key: string): Promise<string | undefined>;
   set(key: string, value: string): Promise<unknown>;

@@ -77,16 +77,13 @@ type Props = {
   alreadyPosted: boolean;
   onClose: () => void;
   onPosted: (day: number) => void;
-  /**
-   * A try-out for a player who has not won a day yet: the whole desk works,
-   * and nothing is posted.
-   */
+  /** Try-out for a player who hasn't won a day: everything works, nothing is posted. */
   tryout?: boolean;
 };
 
 const DRAFT_KEY = 'claim-jumper:desk-draft:';
 
-/** A map in progress, kept on this device until it is posted. */
+/** Unposted draft, kept in localStorage. */
 const loadDraft = (key: string): Design | null => {
   try {
     const raw = localStorage.getItem(DRAFT_KEY + key);
@@ -114,7 +111,7 @@ export const SheriffEditor = ({
   onPosted,
   tryout = false,
 }: Props) => {
-  // A draft survives a reload or Close; the try-out keeps its own.
+  // Drafts survive reload and Close; the try-out uses its own key.
   const draftKey = tryout ? 'tryout' : String(day);
   const [design, setDesign] = useState<Design>(
     () => loadDraft(draftKey) ?? initial
@@ -249,7 +246,7 @@ export const SheriffEditor = ({
       forgedHigh: design.forgedHigh,
       forgedLow: design.forgedLow,
     };
-    // The plot the chosen trick leaves is handed to whatever trick was on the tapped plot.
+    // Swap: the trick on the tapped plot moves to the plot this one leaves.
     const from = tool === 'fools' ? (next.fools[foolTurn] ?? -1) : next[tool];
     if (next.fools.includes(cell) && tool === 'fools') return;
     const foolAt = next.fools.indexOf(cell);

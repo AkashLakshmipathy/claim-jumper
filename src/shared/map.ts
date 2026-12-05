@@ -48,18 +48,14 @@ export const KINDS: readonly LandmarkKind[] = [
 const DIRS: readonly Dir[] = ['N', 'E', 'S', 'W'];
 
 /**
- * Gold on the 19 honest plots. The total is the same on every map. A few
- * plots are rich enough to rival a capped share of the lode, which is what
- * makes reading the ground and the crowd worth the effort.
+ * Gold on the 19 honest plots; the total is fixed. A few rival a capped lode
+ * share, which makes reading the ground and the crowd worthwhile.
  */
 const HONEST_GOLD: readonly number[] = [
   70, 60, 50, 45, 40, 35, 30, 30, 25, 25, 20, 20, 15, 15, 10, 10, 5, 0, 0,
 ];
 
-/**
- * Everything a Sheriff decides about a day. A map is always built from a
- * design, whether a player wrote it or the game rolled it.
- */
+/** A day's map spec, from a Sheriff or rolled by the game. Every map is built from one. */
 export type Design = {
   /** Which river and railway layout to use for the day. */
   variant: number;
@@ -127,9 +123,8 @@ const RIDDLE_ADVICE: Record<string, string> = {
 };
 
 /**
- * Turn a design into the day's map, or say why it is not allowed. The server
- * runs this on every submitted design, so a map that exists is always fair:
- * the riddle has one answer and the gold total is fixed.
+ * Build a day's map from a design, or say why it's invalid. Runs on every
+ * submitted design, so each map has a unique answer and the fixed gold total.
  */
 export const buildFromDesign = (
   day: number,
@@ -229,10 +224,8 @@ export const buildFromDesign = (
     let look: number;
     let assay: { lo: number; hi: number };
     if (trick === 'lode') {
-      // The lode lies too deep for the eye or the assayer. Its surface reads
-      // like any poor or middling plot, chosen afresh each day, so only the
-      // riddle can find it. When the riddle ends "beside" a spot, the lode's
-      // clean paper must outshine its neighbours', so it reads a little richer.
+      // The lode's look and assay are random low-to-middling values, so only the riddle
+      // finds it. With a "beside" clue its clean paper must beat its neighbours'.
       g = pick(rng, LODE_SIZES);
       look = pick(rng, [0, 1, 1, 2]);
       const lo = besideClue
@@ -270,8 +263,8 @@ export const buildFromDesign = (
     });
   }
 
-  // A "beside" clue must have one answer: the lode's clean paper promises
-  // more than any other clean paper beside the spot the walk reached.
+  // A "beside" clue needs one answer: the lode's clean paper must beat every other
+  // clean paper next to the spot the walk reached.
   const from = besideFrom(design.steps, walk.path);
   if (from !== null) {
     const mid = (c: number) => {
@@ -312,8 +305,8 @@ export const buildFromDesign = (
 };
 
 /**
- * A complete, valid design rolled by the game. Used as the day's map when no
- * Sheriff posts one, and as the starting point in the Sheriff's editor.
+ * Valid generated design. The day's map when no Sheriff posts one, and the
+ * Sheriff editor's starting point.
  */
 export const randomDesign = (day: number): Design => {
   const rng = mulberry32(hashSeed(`claim-jumper-day-${day}`));
@@ -339,9 +332,7 @@ export const randomDesign = (day: number): Design => {
   const terrain: Terrain = { ...land, landmarks };
   const taken = new Set(landmarks.map((l) => l.cell));
 
-  // Each day asks something different of its riddle, so no two days in a
-  // row walk the same way: the leg's stop rotates, the papers end one day
-  // in three, and most riddles take three legs or more.
+  // Rotate the stop feature by day so consecutive riddles walk differently.
   const themes = ['river', 'landmark', 'rail', 'edge'] as const;
   const riddle = generateRiddle(
     rng,
@@ -350,8 +341,7 @@ export const randomDesign = (day: number): Design => {
       !taken.has(cell) && !isRiver(terrain, cell) && !isRail(terrain, cell),
     {
       theme: themes[day % themes.length] ?? 'river',
-      // A daily riddle always ends on the gold itself, never on the papers:
-      // one less thing to learn. A Sheriff may still write a papers ending.
+      // Daily maps never end on the papers; only a Sheriff can write that ending.
       beside: false,
       minMoves: day % 5 === 0 ? 2 : 3,
     }
@@ -370,9 +360,8 @@ export const randomDesign = (day: number): Design => {
     used.add(cell);
     return cell;
   };
-  // A "beside" clue: the vein's honest paper is rich, so it stays clear of the
-  // plots around the clue, and a fool's gold plot glitters beside the lode
-  // to catch readers who trust the ground instead of the papers.
+  // For a "beside" clue, keep the vein's rich paper off the plots around the clue,
+  // and put a fool's gold plot there to bait readers who trust the ground.
   const from = besideFrom(riddle.steps, riddle.path);
   const around =
     from === null ? [] : neighbours(from).filter((c) => c !== riddle.cell);
@@ -404,7 +393,7 @@ export const randomDesign = (day: number): Design => {
   return design;
 };
 
-/** The game's own map for a day. Same day in, same map out. */
+/** The game's own map for a day. Deterministic per day. */
 export const generateMap = (day: number): SecretMap => {
   const built = buildFromDesign(day, randomDesign(day), DEFAULT_SHERIFF);
   if (!built.ok)
@@ -424,7 +413,7 @@ export const toPublicMap = (map: SecretMap): PublicMap => ({
 });
 
 // ---------------------------------------------------------------------------
-// Reading a design sent by a client. Nothing from the network is trusted.
+// Parsing client-submitted designs. All input is untrusted.
 // ---------------------------------------------------------------------------
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

@@ -435,7 +435,7 @@ describe('sharing and the Sheriff’s result', () => {
       posted = text;
     });
     expect(posted).toContain('ann jumped');
-    // A share comment names the jumper plainly: no ping.
+    // Names the jumper without a u/ mention, so no ping.
     expect(posted).not.toContain('u/ann');
   });
 

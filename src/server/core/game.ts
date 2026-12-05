@@ -50,9 +50,8 @@ const DAY_MS = 86_400_000;
 /** Day 1 starts at this instant. Days roll over at 00:00 UTC. */
 export const LAUNCH_MS = Date.UTC(2026, 11, 1);
 /**
- * A day's winner designs the map this many days later. It cannot be one: the
- * winner is only known when their day closes, which is the same instant the
- * next day's map must already exist.
+ * A winner designs the map this many days later. Not 1: the winner is only
+ * known at close, the same instant the next day's map must already exist.
  */
 export const SHERIFF_DELAY = 2;
 
@@ -88,9 +87,8 @@ type Entry = {
 };
 
 /**
- * Richest first. Equal hauls go to whoever filed first, and the townsfolk,
- * who dig from dawn, come before any player. So filing early is worth
- * something, and no two diggers share a place.
+ * Richest first. Ties go to the earlier filer, with townsfolk (digging from
+ * dawn) ahead of any player, so no two diggers share a place.
  */
 const byRank = (
   a: { name: string; haul: number; t?: number; town?: boolean },
@@ -143,10 +141,7 @@ const parsePick = (raw: string): StoredPick | null => {
   }
 };
 
-/**
- * The day's map: the Sheriff's if one was posted, otherwise the game's own.
- * A stored map was built and checked by `submitDesign`, so it is trusted.
- */
+/** The Sheriff's map if posted, else the game's. Stored maps were validated by `submitDesign`. */
 export const getMap = async (store: Store, day: number): Promise<SecretMap> => {
   const stored = await store.get(mapKey(day));
   if (stored) {
@@ -222,11 +217,11 @@ const closedResult = async (
     for (const entry of result.entries) {
       await store.hIncrBy(userKey(entry.id), 'gold', Math.round(entry.haul));
     }
-    // The Sheriff could not dig this map, so the badge counts as a day played:
-    // their bounty joins their lifetime gold and their streak carries on.
+    // The Sheriff couldn't dig this map, so it counts as a day played: the bounty
+    // joins lifetime gold and the streak continues.
     const sheriffId = await store.get(sheriffIdKey(day));
     if (sheriffId) {
-      // Wage and bounty: the badge must never cost its wearer gold.
+      // Wage plus bounty, so the badge never costs gold.
       const take =
         sheriffTake(
           map,
@@ -270,10 +265,7 @@ const statsOf = async (
   };
 };
 
-/**
- * The map this user must design, if any. Yesterday's top earner designs the
- * map for a later day (SHERIFF_DELAY days after the win).
- */
+/** The day this user must design a map for, if any (SHERIFF_DELAY days after their win). */
 const dutyOf = async (
   store: Store,
   user: User | null,
@@ -287,10 +279,7 @@ const dutyOf = async (
   return { day, submitted: (await store.get(mapKey(day))) !== undefined };
 };
 
-/**
- * A closed day's riddle, laid open for a first walk: every landmark of the
- * kind it starts at, and where the walker stands after each step.
- */
+/** Practice-walk guide for a closed day: possible starts and the corner after each step. */
 const guideOf = (map: SecretMap): { starts: number[]; corners: number[] } => {
   const first = map.steps[0];
   return {
@@ -331,9 +320,8 @@ const signsOn = async (
 };
 
 /**
- * What a surveyor reports: the exact gold in one plot. It can confirm a
- * riddle's answer, but it costs a claim, and the Mother Lode pays each finder
- * no more than a good claim, so checking is a real trade.
+ * Exact gold in one plot. It can confirm the riddle's answer but costs a
+ * claim, and the lode share is capped, so checking is a real trade-off.
  */
 const surveyReading = (
   cell: number,
@@ -385,8 +373,7 @@ export const getState = async (
   let myGold: number[] | null = null;
   let standing: StateResponse['standing'] = null;
   if (myPicks && day === today) {
-    // The payoff for filing: what lies under your own plots, at once. Only
-    // the split stays unknown until midnight.
+    // Filing shows the gold under your plots at once; only the split waits for midnight.
     myGold = myPicks.map((cell) => map.gold[cell] ?? 0);
     const counts = localsCounts(map);
     for (const value of Object.values(all)) {
@@ -594,9 +581,8 @@ const toReveal = (
         ? { name: r.name, haul: r.haul, town: true }
         : { name: r.name, haul: r.haul }
     );
-  // On a real day the player is on the board, in strict order: equal hauls
-  // go to the earlier filer. A practice dig is not on the board, so it
-  // takes the place its haul would share.
+  // Real day: the player's board position (ties go to the earlier filer). A practice
+  // dig isn't on the board, so it takes the rank its haul would share.
   const onBoard = mine?.id ? board.findIndex((r) => r.id === mine.id) : -1;
   const myRank =
     mine === null
@@ -607,9 +593,8 @@ const toReveal = (
   const tied =
     mine !== null && onBoard < 0 && board.some((r) => r.haul === mine.haul);
   const winner = result.entries[0];
-  // Counts about the day itself come from the day's real result, so every
-  // screen (feed card, result card, news) tells the same story. A practice
-  // dig changes only the player's own split, shown in `counts`.
+  // Day-level counts come from the real result so every screen agrees.
+  // A practice dig only changes the player's own split, in `counts`.
   const finders = result.entries.filter((e) =>
     e.picks.includes(map.lode)
   ).length;
@@ -628,8 +613,7 @@ const toReveal = (
     tied,
     top,
     solved: result.counts[map.lode] ?? 0,
-    // The same counts the map and ledger show, so a practice dig's news
-    // counts the player too.
+    // Same counts as the map and ledger, so practice news includes the player.
     headline: headline(map, counts),
     sheriffTake:
       map.sheriff === DEFAULT_SHERIFF
@@ -662,9 +646,8 @@ const toReveal = (
 };
 
 /**
- * A practice dig, told as if the player had filed at dawn: their place
- * against the townsfolk alone, and every real player on their plots as a
- * claim jumper. So the day-after story lands in the first minute.
+ * Practice dig framed as if filed at dawn: rank against townsfolk only, and
+ * every real player on the same plots counts as a claim jumper.
  */
 const practiceStory = (
   map: SecretMap,
@@ -798,10 +781,7 @@ export const getReveal = async (
   };
 };
 
-/**
- * Post this player's result for a closed day as a comment, once. `comment`
- * does the posting, so the core stays free of Reddit.
- */
+/** Post the player's closed-day result as a comment, once. `comment` keeps Reddit out of the core. */
 export const shareResult = async (
   store: Store,
   user: User | null,
@@ -827,10 +807,7 @@ export const shareResult = async (
   }
 };
 
-/**
- * Post a spoiler-free line about today's filed claims, once. It names no
- * plots, only what the player struck, so it can sit in today's thread.
- */
+/** Post a spoiler-free line about today's filed claims, once. Names no plots. */
 export const shareFiled = async (
   store: Store,
   user: User | null,
@@ -862,9 +839,8 @@ export const shareFiled = async (
 };
 
 /**
- * Everything the 00:00 UTC job posts about a closed day: flair for each
- * player, and a results comment. `first` is true only for the first caller,
- * so the job can run twice without posting twice.
+ * Flair and results comment for a closed day, posted by the 00:00 UTC job.
+ * `first` is true only for the first caller, so a rerun posts nothing twice.
  */
 export const closeDay = async (
   store: Store,
@@ -917,7 +893,7 @@ export const closeDay = async (
       )} in bounties.`
     );
   }
-  // Signs that lied, by name: the town remembers.
+  // Name up to three signs that lied.
   const liars = (result.signs ?? []).filter((s) => !s.truthful).slice(0, 3);
   if (liars.length > 0)
     lines.push(
@@ -938,10 +914,7 @@ export const closeDay = async (
   return { first, flairs, summary: lines.join('\n') };
 };
 
-/**
- * Practice dig for a new player: their picks are scored against yesterday's
- * real crowd as if they had been there. Nothing is recorded on the day.
- */
+/** New player's practice dig, scored against yesterday's real crowd. Records nothing. */
 export const practiceDig = async (
   store: Store,
   user: User | null,
@@ -965,7 +938,7 @@ export const practiceDig = async (
   }
   return {
     ...toReveal(map, result, { picks: [...picks], haul }, true, counts),
-    // Who the player would have split each plot with: other people, at once.
+    // Who the player would have split each plot with.
     ...practiceStory(map, result, picks, user?.id ?? ''),
   };
 };
@@ -974,10 +947,7 @@ export const practiceDig = async (
 // Surveys and signs
 // ---------------------------------------------------------------------------
 
-/**
- * Learn one plot's true gold, privately, at the cost of one of today's three
- * claims. One survey a day, and only before claims are filed.
- */
+/** Reveal one plot's true gold privately, for one of today's claims. Once a day, before filing. */
 export const surveyPlot = async (
   store: Store,
   user: User | null,
@@ -1007,9 +977,8 @@ export const surveyPlot = async (
 };
 
 /**
- * Plant one sign on any plot of today's map. Only players who have filed
- * their claims may plant, so a sign always comes from someone with gold at
- * stake. Signs cannot be moved or removed.
+ * Plant a sign on today's map. Only players who have filed may plant, so every
+ * sign has gold behind it. Signs can't be moved or removed.
  */
 export const plantSign = async (
   store: Store,
@@ -1086,8 +1055,8 @@ export const getDesk = async (
 };
 
 /**
- * Post the Sheriff's map. The design is rebuilt and checked here, so nothing
- * the client claims about it is trusted. Can be re-posted until the day opens.
+ * Post the Sheriff's map. Rebuilt and validated here, so client claims aren't
+ * trusted. Can be reposted until the day opens.
  */
 export const submitDesign = async (
   store: Store,

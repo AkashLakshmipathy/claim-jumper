@@ -16,17 +16,12 @@ const LOOK_VALUE: readonly number[] = [3, 15, 35, 55];
 export const apparentGold = (plot: PublicPlot): number =>
   ((LOOK_VALUE[plot.look] ?? 0) + (plot.assayLo + plot.assayHi) / 2) / 2;
 
-/**
- * A named townsfolk rival: digs every day and sits on the leaderboard.
- * `solves` marks a rival who worked out the riddle that day.
- */
+/** A named townsfolk rival. `solves` means they solved that day's riddle. */
 export type Rival = { name: string; picks: number[]; solves?: boolean };
 
 /**
- * Five of the locals have names and a style of their own, so even a quiet
- * subreddit has a race to win. Whiskers always solves the riddle; Sal solves
- * it on some days and reads the crowd; Jo trusts any clean paper; Ned chases glitter; Tom
- * digs where his mules stop.
+ * Five named locals, so a quiet subreddit still has a race. Whiskers always
+ * solves the riddle and Sal sometimes does; the rest follow the evidence.
  */
 export const rivalsOf = (map: SecretMap): Rival[] => {
   const rng = mulberry32(hashSeed(`rivals-${map.day}`));
@@ -77,15 +72,13 @@ export const rivalsOf = (map: SecretMap): Rival[] => {
 };
 
 /**
- * Where the locals dig. They follow the evidence, so they crowd the plots
- * that look rich and fall for the same tricks a hasty player would. The
- * named rivals are among them.
+ * Locals' dig counts. They follow the evidence, so they crowd rich-looking
+ * plots and fall for the traps. Includes the named rivals.
  */
 export const localsCounts = (map: SecretMap): number[] => {
   const rng = mulberry32(hashSeed(`locals-${map.day}`));
   const counts: number[] = Array.from({ length: PLOTS }, () => 0);
-  // Locals cannot read riddles. They pass over the lode's plain-looking ground
-  // like any dull plot, so solving the riddle is what pays.
+  // Locals can't read riddles: the lode gets a flat low weight, so solving is what pays.
   const weights = map.plots.map((p, cell) =>
     cell === map.lode ? 4 : Math.pow(apparentGold(p), 1.6) + 4
   );
@@ -127,12 +120,8 @@ export const CAMP_WORDS: readonly string[] = [
 export const CAMP_BANDS: readonly number[] = [2, 4, 7];
 
 /**
- * How crowded each plot is so far, as 0 to 3 tents: the townsfolk and every
- * player who has filed. Shown before a player stakes, so the crowd can be
- * read and avoided. Bands, not counts, so the picture stays rough, and the
- * bands widen as more people dig, so tents always tell busy from quiet.
- * Whoever digs the Mother Lode digs by night and pitches no tent: the camps
- * never point at it.
+ * Tents per plot (0-3) from townsfolk plus filed players, shown before staking.
+ * Bands, not counts, widening as more dig. Lode finders pitch no tent.
  */
 export const campsOf = (
   map: SecretMap,
@@ -145,9 +134,8 @@ export const campsOf = (
 };
 
 /**
- * Diggers seen on each plot so far: the townsfolk and every player who has
- * filed. Nobody is seen on the Mother Lode but the townsfolk who stumble on
- * it, so the count there looks like any dull plot's.
+ * Diggers seen per plot (townsfolk plus filed players). Only townsfolk show on
+ * the lode, so its count looks like any dull plot's.
  */
 export const diggersOf = (
   map: SecretMap,
@@ -163,9 +151,8 @@ export const diggersOf = (
 };
 
 /**
- * The crowd as a player may see it before staking: tents, counts, and where
- * the named townsfolk who did not solve the riddle are digging. A rival who
- * solved it is left out, since their picks would point at the lode.
+ * The crowd a player sees before staking: tents, counts, and non-solving
+ * rivals' picks. Solvers are hidden since their picks would point at the lode.
  */
 export const crowdView = (
   map: SecretMap,
@@ -184,10 +171,7 @@ export const crowdView = (
 
 export const round1 = (value: number): number => Math.round(value * 10) / 10;
 
-/**
- * A valid set of picks: exactly `need` different plots on the map. A player
- * who surveyed a plot stakes one claim fewer.
- */
+/** Exactly `need` distinct plots on the map. A survey costs one claim. */
 export const validPicks = (
   picks: readonly number[],
   need: number = CLAIMS_PER_DAY
@@ -196,16 +180,10 @@ export const validPicks = (
   new Set(picks).size === need &&
   picks.every((p) => Number.isInteger(p) && p >= 0 && p < PLOTS);
 
-/**
- * The most any one finder takes from the Mother Lode. Solving the riddle is
- * worth about one good claim, so the other two picks still decide the day.
- */
+/** Max lode take per finder: about one good claim, so the other two picks still matter. */
 export const LODE_SHARE_CAP = 30;
 
-/**
- * One digger's whole-number share of a plot: its gold split evenly between
- * everyone who dug it, and never more than the cap on the Mother Lode.
- */
+/** One digger's whole-number share: gold split evenly, capped on the lode. */
 export const shareOf = (
   gold: number,
   diggers: number,
@@ -216,11 +194,7 @@ export const shareOf = (
   return lode ? Math.min(even, LODE_SHARE_CAP) : even;
 };
 
-/**
- * Gold a player takes home: the sum of their shares, so the split shown plot
- * by plot always adds up. `counts` must already include this player on each
- * plot they picked.
- */
+/** Sum of the player's shares, so per-plot splits add up. `counts` must include this player. */
 export const haulFor = (
   gold: readonly number[],
   counts: readonly number[],
@@ -254,11 +228,6 @@ export const headline = (map: SecretMap, counts: readonly number[]): string => {
 export const FOOLED_BOUNTY = 5;
 export const UNSOLVED_BOUNTY = 40;
 
-/**
- * What a Sheriff earns for a map: a bounty for every real claim that lands on
- * fool's gold or under a forged-high assay, plus a bonus if no real player
- * found the Mother Lode. A day with no real players pays nothing.
- */
 /** One of a Sheriff's traps and how many real claims it caught. */
 export type TrapCatch = {
   cell: number;
@@ -290,11 +259,7 @@ export const sheriffCatch = (
   return { caught, solvers, traps };
 };
 
-/**
- * The Sheriff sits their own map out, so the badge pays a wage: the middle
- * haul of the day's real players. Wearing the badge never costs gold, and
- * the bounty comes on top.
- */
+/** The Sheriff sits their map out, so they earn the median real-player haul. Bounty is extra. */
 export const sheriffWage = (hauls: readonly number[]): number => {
   if (hauls.length === 0) return 0;
   const sorted = [...hauls].sort((a, b) => a - b);
@@ -306,6 +271,10 @@ export const sheriffWage = (hauls: readonly number[]): number => {
   return Math.round(middle);
 };
 
+/**
+ * Sheriff's bounty: a fee per real claim caught by a trap, plus a bonus if no
+ * real player found the lode. Zero on a day with no real players.
+ */
 export const sheriffTake = (
   map: SecretMap,
   realPicks: readonly (readonly number[])[]

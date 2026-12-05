@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- a one-off page, not a component module */
-// Local only: artwork for the Devpost page and the subreddit, drawn with the
-// game's own map. Open /promo.html?kind=thumb, banner or icon. Not shipped.
+// Local-only promo art for Devpost and the subreddit, drawn with the game map.
+// Open /promo.html?kind=thumb|banner|icon. Not shipped.
 import '@fontsource/rye/latin-400.css';
 import '@fontsource/im-fell-english/latin-400-italic.css';
 import './index.css';
@@ -13,7 +13,7 @@ import { MapView } from './MapView';
 /** A day far ahead, so the artwork spoils no real day's riddle. */
 const DAY = 412;
 const secret = generateMap(DAY);
-// Without the digger counts: at thumbnail size the map reads cleaner.
+// Drop digger counts; the map reads cleaner at thumbnail size.
 const { diggers: _counts, ...map } = toPublicMap(secret);
 
 /** Three claims: the Mother Lode and the two richest plots near the trail. */

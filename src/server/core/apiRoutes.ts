@@ -53,19 +53,13 @@ const readNumber = (body: unknown, field: string): number => {
   return typeof value === 'number' ? value : Number.NaN;
 };
 
-/**
- * `?live=1` plays today's map from any post, so an old post is never a dead end.
- * Null means "today" to the game core.
- */
+/** `?live=1` plays today's map from any post. Null means today to the game core. */
 const dayFor = (
   live: string | undefined,
   postDay: number | null
 ): number | null => (live === '1' ? null : postDay);
 
-/**
- * The game's HTTP API. It knows nothing about Devvit: the caller supplies
- * storage, the current user, and the clock for each request.
- */
+/** The game's HTTP API. Devvit-agnostic: the caller supplies storage, user and clock. */
 export const buildApi = (deps: () => Promise<RequestDeps>): Hono => {
   const api = new Hono();
 

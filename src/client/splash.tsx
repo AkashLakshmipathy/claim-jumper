@@ -2,7 +2,7 @@ import '@fontsource/rye/latin-400.css';
 import '@fontsource/im-fell-english/latin-400-italic.css';
 import './index.css';
 
-// Turn on entry animations only once frames are really being drawn.
+// Enable entry animations only once two frames confirm the page is painting.
 requestAnimationFrame(() =>
   requestAnimationFrame(() => document.documentElement.classList.add('motion'))
 );
@@ -43,7 +43,7 @@ export const Splash = () => {
   const label = !state
     ? 'Open the map'
     : !state.open
-      ? // A closed day's post: your own result, or for anyone else today's map.
+      ? // Closed day: your result if you played, else today's map.
         state.myPicks
         ? 'See how your dig went'
         : 'Play today’s map'
@@ -57,7 +57,7 @@ export const Splash = () => {
 
   return (
     <main className="splash">
-      {/* Today's map is the hook: a reader sees the game before tapping. */}
+      {/* Show today's map so readers see the game before tapping. */}
       <button
         className="splash-map"
         onClick={(e) => open(e.nativeEvent)}
@@ -87,7 +87,7 @@ export const Splash = () => {
         <button className="cta" onClick={(e) => open(e.nativeEvent)}>
           {label}
         </button>
-        {/* One line that gives a reason to tap: your own stake first, else the town's. */}
+        {/* Your own stake first, else the town's. */}
         {state && state.open && (
           <p className="fine">
             {state.iAmSheriff

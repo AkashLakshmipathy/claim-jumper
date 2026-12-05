@@ -26,10 +26,9 @@ export type StateResponse = {
   map: PublicMap;
   myPicks: number[] | null;
   /**
-   * Diggers so far (locals and players, this player included) on each of
-   * `myPicks`, in the same order. Only sent once claims are filed, so it can
-   * never guide a pick.
-   */
+ * Diggers on each of `myPicks`, in order, this player included. Sent only
+ * after filing so it can't guide a pick.
+ */
   crowd: number[] | null;
   /** True gold under each of `myPicks`, shown the moment claims are filed. */
   myGold: number[] | null;
@@ -38,9 +37,9 @@ export type StateResponse = {
   /** True once this player has shared today's filed claims as a comment. */
   sharedToday: boolean;
   /**
-   * Where this player would place if the dig closed now, and the top three so
-   * far. Only sent once claims are filed. Shares can still fall as diggers come.
-   */
+ * Rank if the dig closed now, plus the top three. Sent only after filing;
+ * shares can still fall as more diggers arrive.
+ */
   standing: {
     rank: number;
     of: number;
@@ -50,7 +49,7 @@ export type StateResponse = {
     filed: number;
     top: LeaderRow[];
   } | null;
-  /** How many dug yesterday's Mother Lode, locals included. A hook for the feed. */
+  /** How many dug yesterday's Mother Lode, locals included. */
   yesterdayFinders: number | null;
   /** This player filed claims yesterday: a result is waiting for them. */
   dugYesterday: boolean;
@@ -118,15 +117,9 @@ export type Reveal = {
   filedRank: number | null;
   /** How many were in the race at that moment. */
   filedOf: number | null;
-  /**
-   * Claim jumpers: for each of this player's plots, the players who filed on
-   * it after they did, earliest first. Plots nobody jumped are left out.
-   */
+  /** Per picked plot, players who filed on it later, earliest first. Unjumped plots omitted. */
   jumps: { cell: number; names: string[] }[];
-  /**
-   * For each of this player's plots, the other players who dug it, richest
-   * first. Plots dug alone are left out.
-   */
+  /** Per picked plot, other players who dug it, richest first. Plots dug alone omitted. */
   sharers: { cell: number; names: string[] }[];
   /** What this player's surveyor reported that day, if they sent one. */
   mySurvey: { cell: number; gold: number; atLeast: boolean } | null;

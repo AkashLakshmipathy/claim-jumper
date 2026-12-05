@@ -16,7 +16,7 @@ const drawnBy = (sheriff: string): string =>
     ? 'map by the Company'
     : `map by Sheriff u/${sheriff}`;
 
-/** How a place held from filing to the split: the day's story in one line. */
+/** One-line summary of how the player's rank moved from filing to the split. */
 export const rankStory = (before: number | null, after: number): string =>
   before === null
     ? ''
@@ -26,10 +26,7 @@ export const rankStory = (before: number | null, after: number): string =>
         ? `Climbed from ${ordinal(before)} to ${ordinal(after)} as the crowd went elsewhere.`
         : `Jumped from ${ordinal(before)} to ${ordinal(after)} by late diggers.`;
 
-/**
- * The costliest claim jump of a player's day: who dug their plot after they
- * filed, and what it did to their share. Null if no jump cost them gold.
- */
+/** The player's costliest claim jump: who jumped and the share lost, or null. */
 export const jumpOf = (
   reveal: Reveal
 ): {
@@ -50,7 +47,7 @@ export const jumpOf = (
         after: shareOf(gold, diggers, lode),
       };
     })
-    // A jump on the capped lode may cost nothing: that is no story.
+    // A jump on the capped lode can cost nothing; skip those.
     .filter((jump) => jump.before > jump.after)
     .sort((a, b) => b.before - b.after - (a.before - a.after));
   return costly[0] ?? null;
@@ -61,10 +58,9 @@ export const jumpLine = (reveal: Reveal, me: 'you' | 'I'): string => {
   const first = jump?.names[0];
   if (!jump || first === undefined) return '';
   const more = jump.names.length - 1;
-  // In the app the name is a link; in a comment it is plain, so posting a
-  // result never pings someone who did not ask to be in it.
+  // u/name links in the app; shared comments use the plain name so nobody is pinged.
   const who = me === 'you' ? `u/${first}` : first;
-  // A jump that cost a gold or two is told without the small numbers.
+  // Leave out the numbers when a jump cost 2 gold or less.
   const cost =
     jump.before - jump.after > 2
       ? `: ${me === 'I' ? 'my' : 'your'} share fell from ${jump.before} to ${jump.after}`
@@ -77,9 +73,8 @@ const tier = (take: number): string =>
   take >= 20 ? '🟨' : take > 0 ? '🟫' : '⬛';
 
 /**
- * One cell of the results grid. The player's own plots show how they paid,
- * the Mother Lode shows where it lay, the rest stay blank. The day is closed,
- * so nothing here spoils anyone's dig.
+ * One results-grid cell: the player's plots by payout, the lode, the rest
+ * blank. Only used once the day is closed, so it spoils nothing.
  */
 const mark = (reveal: Reveal, cell: number): string => {
   const picks = reveal.myPicks ?? [];
@@ -152,11 +147,7 @@ export const shareText = (reveal: Reveal): string | null => {
   ].join('\n');
 };
 
-/**
- * Markdown comment for the moment a player files, on today's open map. It
- * names no plots: only what the player struck and where they stand, so it
- * spoils nothing and gives the thread something to answer.
- */
+/** Comment for filing on today's open map. Names no plots, so it spoils nothing. */
 export const filedShareText = (filed: {
   day: number;
   sheriff: string;
@@ -169,7 +160,7 @@ export const filedShareText = (filed: {
   standing: { rank: number; of: number } | null;
 }): string => {
   const { day, sheriff, gold, crowd, lode, standing } = filed;
-  // The lode is far richer than any other plot, so it is the largest of the three.
+  // The lode always outweighs other plots, so it's the max of the three.
   const lodeAt = lode ? gold.indexOf(Math.max(...gold)) : -1;
   const marks = gold.map((g, i) => (i === lodeAt ? '⭐' : tier(g)));
   const share = gold.reduce(

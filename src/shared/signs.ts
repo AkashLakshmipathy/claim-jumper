@@ -2,10 +2,7 @@ import type { SecretMap } from './types';
 
 type Claim = 'rich' | 'poor' | 'trap' | 'lode' | 'assayTrue' | 'assayFalse';
 
-/**
- * The fixed phrases a player can paint on a sign. Fixed phrases need no
- * moderation, and each one makes a claim the game can check at the reveal.
- */
+/** Fixed sign phrases: no moderation needed, and each claim is checked at the reveal. */
 export const PHRASES: readonly { text: string; claim: Claim }[] = [
   { text: 'Struck gold here', claim: 'rich' },
   { text: 'Dry hole', claim: 'poor' },

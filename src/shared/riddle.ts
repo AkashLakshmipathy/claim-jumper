@@ -94,10 +94,7 @@ const resolveStart = (
   return best.cell;
 };
 
-/**
- * Walk a riddle across the land. A riddle is valid only when every step can be
- * taken, so a valid riddle always names exactly one plot.
- */
+/** Walk a riddle. Valid only if every step can be taken, so it names one plot. */
 export const evaluate = (
   steps: readonly Step[],
   terrain: Terrain
@@ -145,8 +142,7 @@ const walkFrom = (
         path.push(cellOf(x, y));
       }
     } else {
-      // "Go until you stand on the river" means nothing to someone already on
-      // it: they would walk one stride and stop, which no reader can guess.
+      // "Until the river" means nothing when already on it (one stride, then stop).
       if (arrived(terrain, cellOf(x, y), step.feature))
         return { ok: false, reason: 'starts on feature' };
       let found = false;
@@ -163,10 +159,7 @@ const walkFrom = (
   return { ok: true, cell: cellOf(x, y), path };
 };
 
-/**
- * Where a walker stands after the start and after each leg: the corners of
- * the trail, one per step.
- */
+/** Walker's position after the start and after each leg: the trail's corners. */
 export const cornersOf = (
   steps: readonly Step[],
   terrain: Terrain
@@ -180,10 +173,7 @@ export const cornersOf = (
   return out;
 };
 
-/**
- * The shape of a rendered verse: an optional caption, one or two lines that
- * name the start, one line per leg, and a closing line.
- */
+/** Verse shape: optional caption, one or two start lines, one line per leg, a closing line. */
 export const verseShape = (
   lines: readonly string[]
 ): { intro: number; start: number; legs: number } => {
@@ -229,9 +219,8 @@ export const validate = (
     if (without.ok && without.cell === result.cell)
       return { ok: false, reason: 'idle leg' };
   }
-  // The start must matter too. A twin that leads to the same plot makes the
-  // line that tells the twins apart idle, and legs that lead to one plot from
-  // every landmark make the whole first line idle.
+  // The start must matter too: reject if the twins lead to the same plot, or if
+  // the legs reach the same plot from every landmark.
   const first = steps[0];
   const from = result.path[0];
   if (first && first.t === 'start' && from !== undefined) {
@@ -252,8 +241,8 @@ export const validate = (
 };
 
 /**
- * The plot a careless reader lands on: they ignore the qualifier on the start,
- * or they turn the wrong way on the last leg. The map can bait this plot.
+ * Where a careless reader lands: start qualifier ignored, or wrong turn on the
+ * last leg. The map can bait this plot.
  */
 export const carelessAnswer = (
   steps: readonly Step[],
@@ -362,7 +351,7 @@ const LANDMARK_NAMES: Record<LandmarkKind, readonly string[]> = {
   ],
 };
 
-/** An opening line, so the same walk never reads the same twice. */
+/** Opening lines, so the same walk reads differently. */
 const PROLOGUES: readonly string[] = [
   'Scrawled on a saloon napkin:',
   'Carved under a bunk in the jailhouse:',
@@ -461,9 +450,8 @@ export const TURN_NAMES = {
 } as const;
 
 /**
- * Name a heading by the sky or, now and then, as a turn from the last
- * heading. A turn makes the reader keep track of which way they face. The
- * gun hand is the right hand.
+ * Name a heading by compass or, sometimes, as a turn from the previous one, so
+ * the reader must track their facing. "Gun hand" means right.
  */
 const turnFrom = (rng: Rng, dir: Dir, prev: Dir | null): string | null => {
   if (!prev || rng() >= 0.4) return null;
@@ -510,7 +498,7 @@ export const COUNT_NAMES: Record<number, readonly string[]> = {
 const cap = (text: string): string =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The first line of real verse: the opening "found in a hat:" line is skipped. */
+/** First line of actual verse, skipping the "found in a hat:" opener. */
 export const riddleTease = (lines: readonly string[]): string =>
   (lines.find((l) => !l.endsWith(':')) ?? '').replace(/,$/, '…');
 
@@ -519,7 +507,7 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
   const lines: string[] = [];
   if (rng() < 0.6) lines.push(pick(rng, PROLOGUES));
   let prev: Dir | null = null;
-  // Each feature keeps one name for the whole verse, so two names never seem like two places.
+  // One name per feature for the whole verse, so it never reads as two places.
   const names: Record<'river' | 'rail', string> = {
     river: pick(rng, FEATURE_NAMES.river),
     rail: pick(rng, FEATURE_NAMES.rail),
@@ -568,7 +556,7 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
       prev = step.dir;
     } else {
       const target = step.feature;
-      // A landmark is named in riddle-talk too: one more thing to work out.
+      // Landmarks get riddle names here too.
       const place =
         target === 'river' || target === 'rail'
           ? names[target]
@@ -594,8 +582,7 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
       prev = step.dir;
     }
   }
-  // After a papers leg the walker is not yet where they dig, so no line
-  // that says the lode is underfoot.
+  // After a papers leg the walker isn't on the dig yet, so skip the "lode underfoot" line.
   const papers = steps[steps.length - 1]?.t === 'beside';
   lines.push(
     pick(
@@ -619,7 +606,7 @@ export const renderRiddle = (steps: readonly Step[], rng: Rng): string[] => {
 };
 
 // ---------------------------------------------------------------------------
-// Generation, used when no Sheriff has written the day's riddle.
+// Generation, for days without a Sheriff's riddle.
 // ---------------------------------------------------------------------------
 
 const randomMove = (rng: Rng, terrain: Terrain): Step => {
@@ -690,9 +677,8 @@ const randomStart = (rng: Rng, terrain: Terrain): Step => {
 export type GeneratedRiddle = { steps: Step[]; cell: number; path: number[] };
 
 /**
- * Build a random riddle and keep it only if it passes `validate` and ends on
- * an allowed plot. Prefers tougher riddles: a twin landmark to tell apart and
- * at least one "until" leg.
+ * Random riddle that passes `validate` and ends on an allowed plot. Prefers a
+ * twin landmark and at least one "until" leg.
  */
 export const generateRiddle = (
   rng: Rng,
@@ -705,11 +691,10 @@ export const generateRiddle = (
   );
   for (let attempt = 0; attempt < 12000; attempt++) {
     const strict = attempt < 8000;
-    // The day's wish holds for most attempts, then gives way so a hard
-    // terrain still gets a riddle.
+    // Relax the day's wish after 10000 attempts so hard terrain still gets a riddle.
     const wished = attempt < 10000;
     const steps: Step[] = [randomStart(rng, terrain)];
-    // "Never" holds even after the day's other wishes give way.
+    // beside: false is never relaxed.
     const besideLeg =
       wish.beside === false
         ? false
@@ -717,8 +702,7 @@ export const generateRiddle = (
           ? wish.beside
           : rng() < 0.35;
     const least = wished ? (wish.minMoves ?? 2) : 2;
-    // Three legs at most: with the start and the closing line, a verse a
-    // phone can show without scrolling.
+    // Three legs at most, so the verse fits a phone screen without scrolling.
     const moves = randInt(rng, Math.min(least, 3), 3) - (besideLeg ? 1 : 0);
     for (let i = 0; i < moves; i++) steps.push(randomMove(rng, terrain));
     if (besideLeg) steps.push({ t: 'beside', dir: pick(rng, DIRS) });
@@ -740,11 +724,9 @@ export const generateRiddle = (
 };
 
 /**
- * Plain meanings for the riddle's frontier talk: directions, turns, features,
- * the map edge, counts and the "beside" leg. Landmark names are left out: they
- * are the puzzle. A phrase that already says its meaning ("bear left",
- * "three strides") is left out too. Longest phrases first, so matching never
- * stops at a shorter phrase inside a longer one.
+ * Plain meanings for riddle phrases. Landmark names (the puzzle) and
+ * self-explanatory phrases are excluded. Longest first, so a match never stops
+ * at a shorter phrase inside a longer one.
  */
 export const GLOSSES: readonly (readonly [string, string])[] = (() => {
   const out: [string, string][] = [];

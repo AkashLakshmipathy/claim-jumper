@@ -56,7 +56,7 @@ const CELL = 100;
 export const INK = '#2b2118';
 const SEPIA = '#7a5c3a';
 const GOLD = '#d1920f';
-/** Fool's gold: a paler, greener brass than gold, and drawn as little cubes. */
+/** Fool's gold colour: paler and greener than gold. */
 const PYRITE = '#bcc04f';
 const RED = '#a3301f';
 
@@ -202,8 +202,7 @@ export const Flecks = ({
         const y = y0 + 52 + rng() * 38;
         const r = 1.8 + rng() * (look === 3 ? 3.4 : 2.2);
         const star = look === 3 && i % 4 === 0;
-        // Pyrite grows in cubes, gold in nuggets: the shape tells them apart
-        // even where the colours are hard to see.
+        // Pyrite is drawn as cubes and gold as nuggets, so shape tells them apart without colour.
         if (pyrite) {
           const side = r * 1.9;
           return (
@@ -255,8 +254,7 @@ export const AssayTag = ({
   hi: number;
   smudged: boolean;
 }) => {
-  // The paper spans most of the plot, with a gap to its neighbours; the range
-  // and the seal each get their own space.
+  // Paper covers most of the plot, leaving room for the range and the seal.
   const x = xOf(cell) * CELL + 4;
   const y = yOf(cell) * CELL + 48;
   return (
@@ -272,7 +270,7 @@ export const AssayTag = ({
         strokeWidth="1.2"
         transform={`rotate(${(cell % 3) - 1} ${x + 46} ${y + 22})`}
       />
-      {/* A set width, so the range fits its paper whatever serif the phone has. */}
+      {/* Fixed textLength so the range fits whatever serif font the phone uses. */}
       <text
         x={x + 35}
         y={y + 30}
@@ -285,10 +283,7 @@ export const AssayTag = ({
       >
         {lo}&#8211;{hi}
       </text>
-      {/*
-        Two seals that differ in shape, not just shade, so they read on a phone:
-        a clean ring with a tick is honest; a smeared blot with streaks is forged.
-      */}
+      {/* Ticked ring = honest, smeared blot = forged. Shapes differ so they read on a phone. */}
       {smudged ? (
         <g fill={RED}>
           <path
@@ -341,10 +336,7 @@ export const Tent = ({ x, y }: { x: number; y: number }) => (
   </g>
 );
 
-/**
- * How many dig a plot so far, as a small dark disc in its corner: the crowd
- * at a glance on the assay view, with no need to flip to the tents.
- */
+/** Digger count as a small dark disc in the plot corner, so the assay view shows the crowd. */
 export const DiggerBadge = ({
   cell,
   n,
@@ -377,11 +369,7 @@ export const DiggerBadge = ({
   );
 };
 
-/**
- * Where the townsfolk camp on one plot: a red wash and up to three tents, so
- * a crowded plot reads at a glance even when the map is small, and the
- * number of diggers seen there so far.
- */
+/** Townsfolk camp on a plot: red wash, up to three tents, and the digger count. */
 const Camp = ({
   cell,
   tents,
@@ -428,10 +416,7 @@ const Camp = ({
   );
 };
 
-/**
- * What one plot holds, dug up: dust flies, the tally board pops out of the
- * ground and its number counts up. The Mother Lode throws sparks.
- */
+/** Reveal animation for a dug plot: dust, tally board, count-up. The lode throws sparks. */
 const FoundGold = ({
   cell,
   gold,
@@ -595,7 +580,7 @@ export const MapView = ({
         opacity="0.55"
       />
 
-      {/* Heat from the crowd, once the truth is out. */}
+      {/* Crowd heat, after the reveal. */}
       {truth &&
         cells.map((cell) => (
           <rect
@@ -678,7 +663,7 @@ export const MapView = ({
             />
           ) : null;
         })}
-      {/* The crowd rides along on every view: glitter or papers, and diggers. */}
+      {/* Digger counts on every view; tents on the crowd view. */}
       {!truth &&
         !bare &&
         layer === 'ground' &&
@@ -865,14 +850,13 @@ export const MapView = ({
             />
           )}
           {plan.marks.map((mark) => {
-            // Above the assay paper when papers are shown, below the landmark
-            // otherwise, and at the top of the plot over a finished day's numbers.
+            // Above the paper when papers show, else below the landmark. On a finished
+            // day, at the top of the plot above the numbers.
             const top =
               yOf(mark.cell) * CELL +
               (truth ? 4 : layer !== 'ground' && !bare ? 18 : 70);
-            // While playing, a label keeps to the plot's left side, so the
-            // digger count in the right-hand corner stays readable. Over a
-            // finished day it is centred at the top.
+            // While playing, keep the label left so the corner digger count stays readable.
+            // On a finished day, centre it at the top.
             const natural = mark.label.length * 11 + 12;
             const width = Math.min(truth ? 96 : 74, natural);
             const long = mark.label.length > 8;

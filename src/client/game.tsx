@@ -2,7 +2,7 @@ import '@fontsource/rye/latin-400.css';
 import '@fontsource/im-fell-english/latin-400-italic.css';
 import './index.css';
 
-// Turn on entry animations only once frames are really being drawn.
+// Enable entry animations only once two frames confirm the page is painting.
 requestAnimationFrame(() =>
   requestAnimationFrame(() => document.documentElement.classList.add('motion'))
 );
@@ -68,7 +68,7 @@ import { SheriffEditor } from './SheriffEditor';
 
 const SEEN_KEY = 'claim-jumper:coached';
 
-/** Storage can be blocked inside the Reddit frame; then the first-dig tips simply show again. */
+/** localStorage can be blocked in Reddit's iframe; the first-dig tips then show again. */
 const tutorialSeen = (): boolean => {
   try {
     return localStorage.getItem(SEEN_KEY) === '1';
@@ -85,10 +85,7 @@ const markTutorialSeen = (): void => {
   }
 };
 
-/**
- * Show a share comment as Reddit will render it: **bold**, ^(small) and line
- * breaks. Only the few marks our own share texts use.
- */
+/** Minimal Markdown preview for share comments: **bold**, ^(small) and line breaks. */
 const Markdownish = ({ text }: { text: string }) => (
   <>
     {text.split('\n').map((line, i) => {
@@ -140,7 +137,7 @@ const rememberFiledRank = (day: number, rank: number): void => {
     if (localStorage.getItem(RANK_KEY + day) === null)
       localStorage.setItem(RANK_KEY + day, String(rank));
   } catch {
-    // Storage blocked: the comparison is simply not shown.
+    // Storage blocked: skip the comparison.
   }
 };
 
@@ -269,14 +266,7 @@ const Header = ({
   </header>
 );
 
-/**
- * The riddle as a note the player works through: tap a line to strike it off
- * once it is walked. An opening line such as "Found in a hat:" is a caption.
- */
-/**
- * A riddle line with small plain-English notes after its frontier phrases,
- * so a first-timer can read it without opening the Key.
- */
+/** A riddle line with plain-English notes after riddle phrases, so first-timers can skip the Key. */
 const glossed = (line: string): ReactNode => {
   const parts: ReactNode[] = [];
   let rest = line;
@@ -284,7 +274,7 @@ const glossed = (line: string): ReactNode => {
   while (rest.length > 0) {
     let at = -1;
     let hit: readonly [string, string] | undefined;
-    // Phrases match whatever their capitals: a line may start with one.
+    // Match case-insensitively; a line may start with a phrase.
     const lower = rest.toLowerCase();
     for (const g of GLOSSES) {
       const i = lower.indexOf(g[0].toLowerCase());
@@ -299,8 +289,7 @@ const glossed = (line: string): ReactNode => {
     }
     parts.push(rest.slice(0, at + hit[0].length));
     rest = rest.slice(at + hit[0].length);
-    // Punctuation right after a note stays with it, so a line never wraps
-    // to leave a lone full stop.
+    // Keep trailing punctuation with the note so a line never wraps to a lone full stop.
     const stop = /^[.,;:!?]+/.exec(rest)?.[0] ?? '';
     rest = rest.slice(stop.length);
     parts.push(
@@ -313,6 +302,7 @@ const glossed = (line: string): ReactNode => {
   return parts;
 };
 
+/** The riddle; tap a line to strike it off. An opener like "Found in a hat:" is a caption. */
 const Riddle = ({
   lines,
   folded,
@@ -326,20 +316,15 @@ const Riddle = ({
   /** Walking the riddle on the map: the switch's state, and how to flip it. */
   tracing?: boolean;
   onTrace?: (() => void) | undefined;
-  /**
-   * Plain-English notes on the frontier phrases, behind a switch: 'on' to
-   * start with them shown, 'off' to leave the riddle its bite. Absent: no
-   * switch.
-   */
+  /** Plain-English notes toggle: 'on' starts shown, 'off' starts hidden. Absent: no toggle. */
   notes?: 'on' | 'off';
   /**
-   * A first walk: verse lines `from` up to `to` are the ones to walk now.
-   * Every line still shows; lines walked are struck off and lines to come
-   * are faint, so the riddle never changes size.
-   */
+ * First walk: lines `from`..`to` are the current ones. All lines stay visible
+ * (walked ones struck, later ones faint) so the riddle never changes size.
+ */
   focus?: { from: number; to: number; label: string } | undefined;
 }) => {
-  // On a wide screen there is room to keep the riddle in view beside the map.
+  // Keep the riddle open beside the map on wide screens.
   const [open, setOpen] = useState(
     () => !folded || window.matchMedia('(min-width: 760px)').matches
   );
@@ -417,7 +402,7 @@ const Riddle = ({
   );
 };
 
-/** Who a rank is counted against, so "of 14" one day and "of 6" the next makes sense. */
+/** Says who a rank is counted against, since the field size changes daily. */
 const FieldNote = ({ players, town }: { players: number; town: number }) => (
   <p className="fine field-note">
     {players <= 1
@@ -436,10 +421,7 @@ type Row = {
   onPull?: (() => void) | undefined;
 };
 
-/**
- * The claim ledger. The same three slots carry a claim from stake, to the
- * gold dug up at filing, to the split at the end of the day.
- */
+/** Claim ledger: each slot goes from stake, to gold at filing, to the final split. */
 const Rows = ({
   rows,
   pickable,
@@ -508,10 +490,7 @@ const rivalsOn = (map: PublicMap, cell: number): string => {
   return `${listed} ${names.length === 1 ? 'digs' : 'dig'} here.`;
 };
 
-/**
- * One short tip at a time for a first dig, chosen by what the player has done
- * so far. Replaces a wall of rules: each tip appears when it becomes useful.
- */
+/** One tip at a time for a first dig, based on progress, instead of a wall of rules. */
 const coachTip = (
   picks: number,
   need: number,
@@ -541,10 +520,7 @@ const traceTip = (corners: number, offLandmark: boolean): string =>
       : 'Tap the landmark where the riddle begins.'
     : 'Tap where each line ends. Tap the end again to undo.';
 
-/**
- * The coach's line during a first walk of the practice riddle, where every
- * tap is checked: what to do next, a nudge after a miss, the answer after two.
- */
+/** Coach line for the checked first walk: next step, a nudge after a miss, the answer after two. */
 const guideTip = (
   guide: { starts: number[]; corners: number[] },
   at: number,
@@ -606,10 +582,7 @@ type StakingProps = {
 /** A try-out of the Sheriff's desk draws for a day this far ahead. */
 const SHERIFF_AHEAD = 2;
 
-/**
- * Signs come from the second real day, once the daily loop is familiar: a
- * first real day has nothing to learn but the dig itself.
- */
+/** Signs unlock from the second real day; day one is only about the dig. */
 const SIGNS_AFTER = 1;
 
 /** Pick plots on a map. Used for both the practice dig and the real one. */
@@ -631,9 +604,8 @@ const Staking = ({
   onFile,
 }: StakingProps) => {
   const shape = verseShape(map.riddle);
-  // A first walk is checked tap by tap. Only the practice map carries the
-  // answers, because its day is closed, and only a riddle whose verse has one
-  // line per step can be shown a line at a time.
+  // The first walk is checked tap by tap. Only the practice map has the answers
+  // (its day is closed), and only a verse with one line per step can be shown line by line.
   const guide =
     practice && map.guide && map.guide.corners.length === shape.legs + 1
       ? map.guide
@@ -662,8 +634,7 @@ const Staking = ({
   const [layer, setLayer] = useState<Layer>('ground');
   const [last, setLast] = useState<number | null>(null);
   const [surveying, setSurveying] = useState(false);
-  // The player's own walk of the riddle: the corners they tapped, in order.
-  // On a real day the game never draws the answer; the player does.
+  // Corners the player tapped while walking the riddle. Real days never draw the answer.
   const [trace, setTrace] = useState<number[]>([]);
   const [tracing, setTracing] = useState(coach && guide !== undefined);
   const [walkOver, setWalkOver] = useState(false);
@@ -715,8 +686,8 @@ const Staking = ({
     );
   };
 
-  // The trail's end can take a stake once the walk is whole. On a papers
-  // day a free trace ends beside the lode, not on it: no stake there.
+  // The trail's end can be staked once the walk is complete. On a papers day a free
+  // trace ends beside the lode, so no stake there.
   const papersEnd = map.assayClue && !guiding;
   const canStakeTrace =
     tracing &&
@@ -1020,7 +991,7 @@ const Staking = ({
 
 type FiledProps = {
   state: StateResponse;
-  /** Claims filed just now: dig the gold up with a flourish. On a later visit it is simply there. */
+  /** Just filed: animate the dig. On later visits the gold is already shown. */
   fresh: boolean;
   busy: boolean;
   onPlant: (cell: number, phrase: number) => void;
@@ -1030,8 +1001,8 @@ type FiledProps = {
 };
 
 /**
- * After filing: the gold under your own plots is dug up at once. Only the
- * split stays secret until midnight, because more diggers may still come.
+ * After filing: gold under your plots shows at once. The split stays hidden
+ * until midnight because more diggers may still come.
  */
 const Filed = ({
   state,
@@ -1051,7 +1022,7 @@ const Filed = ({
   useEffect(() => {
     if (rankNow > 0) rememberFiledRank(state.map.day, rankNow);
   }, [rankNow, state.map.day]);
-  // The sign choices open under the map: bring them clear of the buttons.
+  // Scroll the sign choices clear of the buttons.
   useEffect(() => {
     if (cell !== null)
       chipsRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -1067,10 +1038,10 @@ const Filed = ({
   const gold = state.myGold ?? [];
   const crowd = state.crowd ?? [];
   const total = gold.reduce((a, b) => a + b, 0);
-  // What you would take if nobody else joined: today's best case for the split.
   const canSign = state.me.days > SIGNS_AFTER;
   const isLode = (i: number): boolean =>
     state.myLode && (gold[i] ?? 0) >= LODE_MIN;
+  // Share at the current crowd: the best case, since more diggers only lower it.
   const share = picks.reduce(
     (sum, _, i) =>
       sum + shareOf(gold[i] ?? 0, Math.max(1, crowd[i] ?? 1), isLode(i)),
@@ -1088,7 +1059,7 @@ const Filed = ({
     fresh ? 600 : 0
   );
   const shownShare = fresh ? counted : share;
-  // The dig can be heard: a knock for each plot, a ring for gold, the stamp.
+  // Dig sounds: a knock per plot, a ring for gold, then the stamp.
   const digSounds: DigSound[] = fresh
     ? [
         ...found.flatMap((plot, i): DigSound[] => {
@@ -1111,8 +1082,7 @@ const Filed = ({
     const sounds: DigSound[] = JSON.parse(digKey);
     if (sounds.length > 0 && !stillMotion()) playDig(sounds);
   }, [digKey]);
-  // The split as it stands, worked out in the open: gold, divided by
-  // everyone on the plot so far, is your share. The cap shows where it bites.
+  // Current split as gold / diggers so far, including where the lode cap applies.
   const rows: Row[] = picks.map((c, i) => {
     const g = gold[i] ?? 0;
     const n = Math.max(1, crowd[i] ?? 1);
@@ -1359,13 +1329,13 @@ const RevealView = ({
   const shownHaul = useCountUp(
     sheriff ? sheriff.wage + sheriff.bounty : (myHaul ?? 0)
   );
-  // The day's story, told first: did the place held at filing survive the
-  // late diggers? "Jumped" only when someone really dug this player's plot.
+  // Lead with whether the rank at filing held. "Jumped" only if another player
+  // actually dug this player's plot.
   const before =
     reveal.filedRank ?? (reveal.practice ? null : filedRank(reveal.day));
   const beforeOf = reveal.filedOf;
   const jump = jumpOf(reveal);
-  // Both places carry their field, so last of 6 to last of 14 reads true.
+  // Both ranks show their field size, so "last of 6" to "last of 14" reads correctly.
   const from =
     before === null
       ? ''
@@ -1387,7 +1357,7 @@ const RevealView = ({
                 text: `${jump ? 'Jumped' : 'Slipped'}: ${from} → ${to}`,
                 down: true,
               };
-  // Under it, the people: who jumped the claim, or who shared a plot.
+  // Then who jumped the claim or shared a plot.
   const beside = [...reveal.sharers].sort(
     (a, b) => b.names.length - a.names.length
   )[0];
@@ -1409,11 +1379,11 @@ const RevealView = ({
           ? `You struck richest: you draw the map for Day ${reveal.nextSheriff.day}.`
           : `u/${reveal.nextSheriff.name} struck richest and may draw Day ${reveal.nextSheriff.day}.`
         : '';
-  // Lies first: they are the news.
+  // Lying signs first.
   const shown = [...signs]
     .sort((a, b) => Number(a.truthful) - Number(b.truthful) || b.dug - a.dug)
     .slice(0, 3);
-  // The split, worked out in the open: gold, divided by diggers, is your share.
+  // The split as working: gold divided by diggers is your share.
   const rows: Row[] = (myPicks ?? []).map((c) => {
     const g = map.gold[c] ?? 0;
     const n = Math.max(1, counts[c] ?? 1);
@@ -1657,7 +1627,7 @@ export const App = () => {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [newsShown, setNewsShown] = useState<string | null>(null);
-  // The screen the Sheriff came back to after posting: it says so there, once.
+  // Screen the Sheriff returned to after posting; it shows a one-time confirmation.
   const [postedOn, setPostedOn] = useState<Screen | null>(null);
   const [sheet, setSheet] = useState<'tutorial' | 'key' | 'badge' | null>(null);
   // A comment is only posted after the player has read it.
@@ -1669,10 +1639,9 @@ export const App = () => {
   const [coach, setCoach] = useState(() => !tutorialSeen());
 
   /**
-   * In Reddit's frame, Reddit's own toast says it, off the game page. Outside
-   * Reddit only errors get a toast: a success already shows on the card
-   * (the sign appears, Share turns to Shared), so a toast would only cover it.
-   */
+ * In Reddit, use Reddit's toast. Elsewhere, toast only errors: successes already
+ * show on the card (sign appears, Share turns to Shared).
+ */
   const notify = (text: string, kind: 'done' | 'error' = 'done') => {
     if (window.parent !== window) {
       try {
@@ -1694,8 +1663,8 @@ export const App = () => {
     try {
       let s = await fetchState();
       if (!s.open) {
-        // An old post shows how your dig went that day, then leads into today's.
-        // If you did not dig it, the old results mean nothing to you: go straight to today.
+        // An old post shows your result for that day, then today's map. If you didn't
+        // dig that day, go straight to today.
         const old = await fetchReveal(s.postDay);
         if (old.myPicks) {
           setState(s);
@@ -1713,8 +1682,7 @@ export const App = () => {
       } else if (s.practiceMap) {
         setScreen({ at: 'practice' });
       } else {
-        // A returning player sees how yesterday's dig went before staking today.
-        // Only once per day: a reload goes straight to today's map.
+        // Returning players see yesterday's result before staking, once per day.
         const yesterday = revealSeen(s.today - 1)
           ? null
           : await fetchReveal(s.today - 1).catch(() => null);
@@ -1803,7 +1771,7 @@ export const App = () => {
     markTutorialSeen();
     setCoach(false);
   };
-  // Each new idea arrives alone, the first day it is really there to use.
+  // Each new feature's hint shows alone, on the first day it's usable.
   const fresh = (
     [
       [
@@ -1821,7 +1789,7 @@ export const App = () => {
       ],
     ] as const
   ).find(
-    // Seen means seen on an earlier visit: the hint on screen now stays put.
+    // "Seen" means an earlier visit; the hint currently on screen stays.
     ([key, present]) => present && (!newsSeen(key) || key === newsShown)
   );
   const news = fresh ? fresh[2] : null;
@@ -1990,7 +1958,7 @@ export const App = () => {
             cta="File claims"
             busy={busy}
             need={state.claimsNeeded}
-            // The first three real days start with Plain words on.
+            // Plain words start on for the first three real days.
             gloss={me.days <= 2}
             signs={me.days >= SIGNS_AFTER ? state.signs : []}
             survey={state.mySurvey}
@@ -2124,8 +2092,8 @@ export const App = () => {
       {sheet === 'badge' && (
         <BadgeSheet
           onClose={() => setSheet(null)}
-          // A try-out of the Sheriff's desk, on a map of its own: nothing is
-          // posted. Not from the practice dig, whose stakes would be lost.
+          // Sheriff's desk try-out on its own map; posts nothing. Not offered from the
+          // practice dig, whose stakes would be lost.
           onTry={
             screen.at === 'practice' || screen.at === 'desk'
               ? undefined

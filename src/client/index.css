@@ -1,10 +1,6 @@
 @import 'tailwindcss';
 
-/*
- * Claim Jumper: a frontier claims office, printed in 1870.
- * Woodtype for anything shouted, old book italic for the riddle,
- * plain serif for everything that must be read fast.
- */
+/* Woodtype for headings, old-book italic for the riddle, plain serif for body text. */
 :root {
   --paper: #efe3c8;
   --paper-deep: #e2d2ae;
@@ -29,7 +25,7 @@ body,
   height: 100%;
   margin: 0;
   overscroll-behavior: none;
-  /* Grained paper: a soft light from the top and faint laid lines. */
+  /* Paper texture: soft top light and faint laid lines. */
   background:
     radial-gradient(
       120% 70% at 50% 0%,
@@ -44,7 +40,7 @@ body,
     var(--paper-deep);
 }
 
-/* ---------- Shell: one column on phones, map beside the play column on wide screens ---------- */
+/* ---------- Shell: one column on phones, two on wide screens ---------- */
 
 .shell {
   height: 100dvh;
@@ -249,7 +245,7 @@ h1 {
   box-shadow: none;
 }
 
-/* ---------- Cards: letterpress tickets ---------- */
+/* ---------- Cards ---------- */
 
 .card,
 .riddle,
@@ -285,7 +281,7 @@ h1 {
   font-style: italic;
 }
 
-/* ---------- Riddle: a note you can tick off line by line ---------- */
+/* ---------- Riddle ---------- */
 
 .riddle-head {
   width: 100%;
@@ -340,7 +336,7 @@ h1 {
   cursor: pointer;
 }
 
-/* Hover only where a pointer can hover: on touch it would stick after a tap. */
+/* Hover only on pointer devices; on touch it sticks after a tap. */
 @media (hover: hover) {
   .verse li button:hover {
     background: rgba(209, 146, 15, 0.14);
@@ -377,7 +373,7 @@ h1 {
   container-type: size;
 }
 
-/* The largest square that fits, mounted on a card like a framed survey sheet. */
+/* Largest square that fits, mounted on a card. */
 .map {
   width: calc(min(100cqw, 100cqh) - 14px);
   height: calc(min(100cqw, 100cqh) - 14px);
@@ -525,7 +521,7 @@ h1 {
   color: var(--ink);
 }
 
-/* ---------- The claim ledger: three numbered slots ---------- */
+/* ---------- Claim ledger ---------- */
 
 .rows li {
   display: grid;
@@ -756,8 +752,7 @@ h1 {
   break-inside: avoid;
 }
 
-/* A rubber stamp slams onto freshly filed claims. */
-/* Slapped across the card's corner, clear of the headline. */
+/* FILED stamp, across the card's corner and clear of the headline. */
 .stamp {
   position: absolute;
   top: -11px;
@@ -870,7 +865,7 @@ h1 {
   font-size: 0.82rem;
 }
 
-/* The button wakes up when the last stake goes down. */
+/* Animate the button once the last stake is placed. */
 .cta.ready {
   animation: ready 0.45s ease-out;
 }
@@ -908,7 +903,7 @@ h1 {
   outline-offset: 2px;
 }
 
-/* Local preview only: inside Reddit, Reddit draws its own toast. */
+/* Local preview only; inside Reddit the platform toast is used. */
 .toast {
   position: fixed;
   left: 50%;
@@ -967,10 +962,8 @@ h1 {
   color: var(--card);
 }
 
-/*
- * On a phone the desk's form grows and the page scrolls under the pinned
- * Post button: a scroll box inside a scroll box hid the riddle's legs.
- */
+/* Phones: the desk form grows and the page scrolls under the pinned Post
+   button. A nested scroll box hid the riddle's legs. */
 .panel {
   padding: 6px 8px;
   display: flex;
@@ -1304,11 +1297,9 @@ h1 {
   animation: star 0.45s 0.4s cubic-bezier(0.3, 1.8, 0.5, 1) both;
 }
 
-/*
- * Gold under your own plots, dug up one by one. A fade only: scaling an SVG
- * group from zero can leave it unpainted in some browsers until a resize.
- */
-/* A tally board pops out of the ground where a plot is dug. */
+/* Found gold, revealed plot by plot. Fade only: scaling an SVG group from 0
+   can leave it unpainted in some browsers until a resize. */
+/* Tally board pops up where a plot is dug. */
 .dig {
   transform-box: fill-box;
   transform-origin: center bottom;
@@ -1322,7 +1313,7 @@ h1 {
   }
 }
 
-/* Dust thrown up by the shovel: gone from the start and at the end. */
+/* Shovel dust; invisible at both ends of the animation. */
 .dust {
   opacity: 0;
   pointer-events: none;
@@ -1461,7 +1452,7 @@ h1 {
   }
 }
 
-/* A ring that breathes around a plot the coach is pointing at. */
+/* Pulsing ring around the plot the coach points at. */
 .pulse-ring {
   pointer-events: none;
   transform-box: fill-box;
@@ -1562,7 +1553,7 @@ h1 {
   color: var(--red);
 }
 
-/* The Sheriff's prize, pointed at from the first session. */
+/* Sheriff teaser, shown from the first session. */
 .link.teaser {
   align-self: center;
   min-height: 30px;
@@ -1607,12 +1598,8 @@ h1 {
   color: var(--sepia);
 }
 
-/*
- * Entry animations start from hidden. They only switch on once the browser has
- * shown that it draws frames (the "motion" class, set after two animation
- * frames). A frame clock that never starts, as in a paused webview, leaves
- * everything visible instead of stuck at opacity 0.
- */
+/* Entry animations start hidden and only run once the "motion" class is set
+   (after two frames), so a paused webview shows content instead of opacity 0. */
 html:not(.motion) .trail,
 html:not(.motion) .shine,
 html:not(.motion) .stamp,
@@ -1638,7 +1625,7 @@ html:not(.motion) .shine {
   background: none;
 }
 
-/* Plain-English notes on the riddle's frontier phrases, for new players. */
+/* Plain-English riddle notes for new players. */
 .gloss {
   display: inline-block;
   margin: 0 2px 0 4px;
@@ -1736,9 +1723,6 @@ html:not(.motion) .shine {
   font-style: italic;
 }
 
-/* A first walk shows one beat of the riddle at a time, in a box that keeps
-   its height, so the map below never moves as the lines change. */
-
 /* The short-phone riddle's caption: which lines show, and the way to all of them. */
 .riddle-intro.window-bar {
   display: flex;
@@ -1770,12 +1754,12 @@ html:not(.motion) .shine {
   padding: 0;
 }
 
-/* Who jumped your claim: the day's grudge, in red ink. */
+/* Claim jumpers, in red. */
 .fine.jumped {
   color: var(--red-deep);
 }
 
-/* Places on the podium: small struck coins, drawn like the rest of the map. */
+/* Podium places as small coins, in the map's drawing style. */
 .medal {
   display: inline-block;
   width: 1.25em;
@@ -1809,9 +1793,9 @@ html:not(.motion) .shine {
   }
 }
 
-/* ---------- The dig, right after filing: one plot at a time, then the stamp, then the race ---------- */
+/* ---------- Dig sequence after filing: plots, stamp, then the race ---------- */
 
-/* Each ledger row arrives as its plot is dug (300ms, then every 700ms). */
+/* Ledger rows appear as each plot is dug (300ms, then every 700ms; see count.ts). */
 .card.dug .rows li {
   animation: rise 0.35s ease-out both;
   animation-delay: 420ms;
@@ -1834,7 +1818,7 @@ html:not(.motion) .shine {
   animation-delay: 3050ms;
 }
 
-/* The race comes last: where all that gold puts you. */
+/* The race standing comes last. */
 .card.dug .race {
   animation: rise 0.45s ease-out both;
   animation-delay: 2750ms;
@@ -1849,7 +1833,7 @@ html:not(.motion) .card.dug .race {
   animation: none;
 }
 
-/* Two facts worth a glance: when the split comes, and how early you filed. */
+/* Split time and filing order. */
 .pills {
   display: flex;
   flex-wrap: wrap;
@@ -1866,7 +1850,7 @@ html:not(.motion) .card.dug .race {
   background: rgba(255, 248, 225, 0.6);
 }
 
-/* The day's story when it went against you. */
+/* Rank story when the day went against the player. */
 .big.jumped {
   color: var(--red-deep);
 }
@@ -1896,7 +1880,7 @@ html:not(.motion) .card.dug .race {
   }
 }
 
-/* ---------- Phones: the map is the game, so it takes the full width ---------- */
+/* ---------- Phones: full-width map ---------- */
 @media (max-width: 759px) {
   .shell > .map-wrap,
   .shell:has(.card:not(.ledger)) > .map-wrap {
@@ -1911,8 +1895,8 @@ html:not(.motion) .card.dug .race {
   }
 }
 
-/* A first walk: the line to walk stands out, walked lines are struck off,
-   lines still to come wait faintly. The verse never changes size. */
+/* First walk: current line highlighted, walked lines struck, later lines
+   faint. The verse never changes size. */
 .verse li.now button {
   background: rgba(209, 146, 15, 0.22);
   color: var(--ink);
@@ -1936,8 +1920,7 @@ html:not(.motion) .card.dug .race {
   color: var(--ink);
 }
 
-/* Small controls keep their look but get a finger-sized hit area: at least
-   40px each way, reaching past the visible edge. */
+/* Small controls get a hit area of at least 40px each way, past their visible edge. */
 .notes-switch,
 .slot-x,
 .card > .link,
@@ -1960,13 +1943,13 @@ html:not(.motion) .card.dug .race {
   inset: -6px;
 }
 
-/* A headline breaks between words in balance, never leaving one alone. */
+/* Balanced line breaks so a headline never ends on a lone word. */
 .big {
   text-wrap: balance;
 }
 
-/* Phones: the stake list stays in view just above the buttons while the
-   riddle scrolls beneath, so every tap on the map shows where it landed. */
+/* Phones: the stake list sticks above the buttons while the riddle scrolls, so
+   each map tap's result stays in view. */
 @media (max-width: 759px) {
   .shell > .card.ledger {
     position: sticky;

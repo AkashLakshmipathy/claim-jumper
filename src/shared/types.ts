@@ -17,20 +17,14 @@ export type LandmarkKind =
 
 export type Landmark = { kind: LandmarkKind; cell: number };
 
-/**
- * The land itself. The river has one cell in every row. The railway fills one
- * whole row. North is up: row 0 is the northern edge.
- */
+/** River: one cell per row. Railway: one full row. Row 0 is north. */
 export type Terrain = {
   riverX: number[];
   railY: number;
   landmarks: Landmark[];
 };
 
-/**
- * How a riddle tells twin landmarks apart: by distance to another landmark,
- * or by which side of the railway or river they stand on.
- */
+/** Disambiguates twin landmarks by distance to another, or by side of rail or river. */
 export type StartPick =
   | { rel: 'nearest' | 'farthest'; to: LandmarkKind }
   | { rel: 'side'; side: Dir; of: 'river' | 'rail' };
@@ -47,16 +41,12 @@ export type Step =
       pick?: StartPick;
     }
   | { t: 'walk'; dir: Dir; count: number }
-  /**
-   * Walk until standing on the river, the railway or a landmark of that kind,
-   * or until the map ends.
-   */
+  /** Walk until on the target (river, rail or landmark kind) or the map edge. */
   | { t: 'until'; dir: Dir; feature: Target }
   /**
-   * Last leg only: step to the neighbouring plot whose clean-sealed assay
-   * paper promises the most. `dir` is the answer, never told to the reader;
-   * the map is built so the papers point there and nowhere else.
-   */
+ * Last leg only: step to the neighbour whose clean-sealed assay promises the
+ * most. `dir` is the answer and is never shown; the map guarantees it's unique.
+ */
   | { t: 'beside'; dir: Dir };
 
 export type Trick =
@@ -82,20 +72,16 @@ export type PublicMap = {
   riddle: string[];
   /** True when the riddle's last leg must be settled by reading the assays. */
   assayClue: boolean;
-  /**
-   * Tents on each plot, 0 to 3: where the townsfolk are camped, shown before
-   * a player stakes. Absent on maps that are only being drawn.
-   */
+  /** Tents per plot (0-3), shown before staking. Absent on maps still being drawn. */
   camps?: number[];
   /** Diggers seen on each plot so far, beside the tents. */
   diggers?: number[];
   /** Named townsfolk who did not solve the riddle, and where they dig. */
   rivals?: { name: string; picks: number[] }[];
   /**
-   * Only on the practice map, whose day is closed: the landmarks the riddle
-   * could start at, and the corner after each step, so a first walk can be
-   * checked tap by tap.
-   */
+ * Practice map only (its day is closed): possible riddle starts and the corner
+ * after each step, so a first walk can be checked tap by tap.
+ */
   guide?: { starts: number[]; corners: number[] };
 };
 

@@ -1,12 +1,5 @@
-/**
- * Local stand-in for the Devvit server, for previewing the client outside
- * Reddit. Same API routes and game logic, in-memory storage, one fake user.
- *
- *   npx tsx tools/local-server.ts
- *
- * POST /dev/advance moves the clock forward one day.
- * POST /dev/reset   clears all data.
- */
+// Local stand-in for the Devvit server: in-memory storage, one fake user.
+// `npx tsx tools/local-server.ts`. POST /dev/advance moves a day; /dev/reset wipes data.
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { buildApi } from '../src/server/core/apiRoutes';
@@ -37,7 +30,7 @@ let store: Store = memoryStore();
 let offset = 0;
 const now = (): number => Date.now() + offset;
 
-/** Fill a day with a handful of pretend players so results look alive. */
+/** Seed a day with fake players so results aren't empty. */
 const seedDay = async (day: number): Promise<void> => {
   const at = Date.now() + offset - (dayOf(now()) - day) * DAY_MS;
   const rng = mulberry32(hashSeed(`seed-${day}`));

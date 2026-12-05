@@ -27,9 +27,8 @@ export const postOfDay = async (
 };
 
 /**
- * Keep today's map pinned at the top of the subreddit, under any post a
- * moderator pinned first ("Start here"), and unpin yesterday's. A failure
- * here never stops the day's post.
+ * Pin today's map (below any mod-pinned post such as "Start here") and unpin
+ * yesterday's. Errors are logged, never thrown.
  */
 const pinToday = async (day: number, todayId: string): Promise<void> => {
   try {
@@ -48,9 +47,8 @@ const pinToday = async (day: number, todayId: string): Promise<void> => {
 };
 
 /**
- * Create the post for today's map and pin it. Does nothing more than pin if
- * today already has one, so the scheduler and the menu item cannot
- * double-post.
+ * Create and pin today's post. If today already has one, only pin it, so the
+ * scheduler and the menu item can't double-post.
  */
 export const createDailyPost = async (): Promise<{
   id: string;
@@ -63,10 +61,10 @@ export const createDailyPost = async (): Promise<{
     return { id: existing, created: false };
   }
 
-  // Each day's title quotes its own riddle, so the feed shows something new every day.
+  // Quote the riddle in the title so each day's post looks different in the feed.
   const map = await getMap(redis, day);
   const tease = riddleTease(map.riddle);
-  // A player's map carries their name to the feed: the Sheriff's credit.
+  // Credit the Sheriff in the title for player-drawn maps.
   const by =
     map.sheriff === DEFAULT_SHERIFF ? '' : ` · drawn by u/${map.sheriff}`;
   const post = await reddit.submitCustomPost({
@@ -82,10 +80,8 @@ export const createDailyPost = async (): Promise<{
 const FLAIR_BATCH = 100;
 
 /**
- * Wrap up a closed day on Reddit: give every player flair for their title and
- * lifetime gold, and pin a results comment on that day's post. Safe to run
- * twice: the comment is only posted the first time. Each step fails alone,
- * so a subreddit without user flair still gets its results comment.
+ * Close out a day on Reddit: title flair for every player and a pinned results
+ * comment. Safe to rerun (the comment posts once); flair failures don't block it.
  */
 export const announceDay = async (
   day: number,

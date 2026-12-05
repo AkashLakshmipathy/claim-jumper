@@ -118,7 +118,7 @@ export const Sheet = ({
   children: ReactNode;
   foot?: ReactNode;
 }) => {
-  // Escape closes the sheet, as on any dialog.
+  // Escape closes the sheet.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -147,10 +147,7 @@ export const Sheet = ({
   );
 };
 
-/**
- * What the day's winner gets to do, shown before anyone has won: the riddle's
- * path and star, the traps, and the three steps of the Sheriff's desk.
- */
+/** Shows what the day's winner can do: riddle path, traps, and the Sheriff's desk. */
 export const BadgeSheet = ({
   onClose,
   onTry,
@@ -159,7 +156,7 @@ export const BadgeSheet = ({
   /** Open the Sheriff's desk as a try-out that posts nothing. */
   onTry?: (() => void) | undefined;
 }) => {
-  // A sample of a Sheriff's work: a generated map with its riddle path and traps.
+  // Sample Sheriff map: generated, with its riddle path and traps.
   const SAMPLE = useMemo(() => generateMap(12), []);
   return (
     <Sheet title="Wear the badge" onClose={onClose}>
@@ -256,10 +253,6 @@ const NorthIcon = () => (
   </svg>
 );
 
-/**
- * The legend as picture tiles: every mark the map can carry, drawn exactly as
- * the map draws it, each with a few words. Only what the player has met.
- */
 /** The dig's sounds, on or off, remembered on this device. */
 const SoundSwitch = () => {
   const [on, setOn] = useState(soundOn);
@@ -277,6 +270,7 @@ const SoundSwitch = () => {
   );
 };
 
+/** Picture legend of every map mark, limited to what the player has met. */
 export const MapKey = ({
   onClose,
   kinds,

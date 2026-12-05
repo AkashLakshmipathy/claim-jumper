@@ -1,8 +1,5 @@
-/**
- * A few short sounds for the dig, made in the browser: no files to load.
- * They are quiet, they play only after the player's own tap, and one switch
- * turns them off for good.
- */
+// Dig sounds synthesized with Web Audio, so there are no files to load. They play
+// only after a tap, and the player can turn them off.
 
 const SOUND_KEY = 'claim-jumper:sound';
 
@@ -24,10 +21,7 @@ export const setSound = (on: boolean): void => {
   }
 };
 
-/**
- * Call inside a tap handler. A browser lets a page make sound only once the
- * player has touched it, so the dig that follows the tap can be heard.
- */
+/** Call inside a tap handler: browsers allow audio only after a user gesture. */
 export const wakeSound = (): void => {
   if (!soundOn()) return;
   try {
@@ -57,7 +51,7 @@ const note = (
   osc.stop(at + ms / 1000 + 0.02);
 };
 
-/** A dull knock: a low note that drops, like a shovel in dirt. */
+/** Low falling note, like a shovel in dirt. */
 const thud = (ctx: AudioContext, at: number, gain: number): void => {
   const osc = ctx.createOscillator();
   const amp = ctx.createGain();
@@ -87,16 +81,14 @@ export const playDig = (sounds: readonly DigSound[]): void => {
     if (sound.kind === 'dig') {
       thud(ctx, at, 0.16);
     } else if (sound.kind === 'gold') {
-      // Two bright notes: a coin on a pan.
       note(ctx, at, 1319, 90, 0.05);
       note(ctx, at + 0.07, 1976, 140, 0.05);
     } else if (sound.kind === 'lode') {
-      // A rising run for the Mother Lode.
       [1047, 1319, 1568, 2093].forEach((hz, i) =>
         note(ctx, at + i * 0.08, hz, 220, 0.055)
       );
     } else {
-      // The stamp: a heavy knock with a short ring.
+      // Stamp: a heavy knock with a short ring.
       thud(ctx, at, 0.22);
       note(ctx, at, 196, 120, 0.05);
     }
