@@ -906,8 +906,9 @@ const Staking = ({
             Your claims
             {filers !== undefined && ` · ${filers} filed today`}
           </span>
+          {/* The lode's cap, always in view while staking: it is why the other picks matter. */}
           <span>
-            {picks.length} of {need} staked
+            {picks.length} of {need} · lode pays {LODE_SHARE_CAP} max
           </span>
         </p>
         <Rows rows={rows} pickable />
@@ -1986,12 +1987,12 @@ export const App = () => {
               news ? (
                 <>
                   <span className="new-tag">New</span>
-                  {news}
+                  {news} The lode pays {LODE_SHARE_CAP} max.
                 </>
               ) : state.players === 0 ? (
-                `You are first on the land: ${LOCALS} townsfolk already dig. ${countdown(state.msLeft)} left.`
+                `You are first on the land: ${LOCALS} townsfolk already dig. The lode pays ${LODE_SHARE_CAP} max. ${countdown(state.msLeft)} left.`
               ) : (
-                `${state.players === 1 ? '1 prospector has' : `${state.players} prospectors have`} filed today. Crowded plots pay little. ${countdown(state.msLeft)} left.`
+                `${state.players === 1 ? '1 prospector has' : `${state.players} prospectors have`} filed today. Crowded plots pay little; the lode pays ${LODE_SHARE_CAP} max. ${countdown(state.msLeft)} left.`
               )
             }
             layers
