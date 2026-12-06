@@ -717,6 +717,23 @@ h1 {
   min-height: 28px;
 }
 
+/* First-visit card: the three steps of a day. */
+.intro-steps {
+  margin: 4px 0 2px;
+  padding-left: 1.4em;
+  list-style: decimal;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+  line-height: 1.32;
+}
+
+.intro-steps li::marker {
+  font-family: var(--display);
+  color: var(--red);
+}
+
 .details {
   border-top: 1px dashed var(--rule);
   padding-top: 4px;

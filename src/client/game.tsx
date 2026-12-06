@@ -319,9 +319,9 @@ const Riddle = ({
   /** Plain-English notes toggle: 'on' starts shown, 'off' starts hidden. Absent: no toggle. */
   notes?: 'on' | 'off';
   /**
- * First walk: lines `from`..`to` are the current ones. All lines stay visible
- * (walked ones struck, later ones faint) so the riddle never changes size.
- */
+   * First walk: lines `from`..`to` are the current ones. All lines stay visible
+   * (walked ones struck, later ones faint) so the riddle never changes size.
+   */
   focus?: { from: number; to: number; label: string } | undefined;
 }) => {
   // Keep the riddle open beside the map on wide screens.
@@ -505,10 +505,11 @@ const coachTip = (
       : practice
         ? 'Tap Trace on map and walk the riddle to the gold.'
         : 'Tap Trace on map, walk the riddle, stake where it ends.';
+  // The lode's cap goes first: it is why the other two picks matter.
   if (picks === 1)
-    return 'Two more. The number on a plot is how many dig it: pick quiet ones.';
+    return 'Two more. The lode pays you 30 at most, so these two win the race.';
   if (picks < need)
-    return 'One more. The lode pays each finder up to 30, so these picks matter.';
+    return 'One more. The number on a plot is how many dig it: pick a quiet one.';
   return `Ready: tap ${cta}.`;
 };
 
@@ -540,14 +541,14 @@ const guideTip = (
         ? 'Two ringed landmarks fit. The second line says which: tap it.'
         : 'Tap the ringed landmark the riddle starts at.';
     return guide.starts.includes(miss.cell)
-      ? 'That is its twin. Read the second line again.'
-      : 'It starts at a ringed landmark. Tap one.';
+      ? 'Close: that is its twin. The second line says which.'
+      : 'Start at a ringed landmark: the first line names it.';
   }
   if (papers && at === guide.corners.length - 1)
     return miss
-      ? 'Not that one. A red blot is forged: take the best clean paper.'
+      ? 'Try another: a red blot is forged, so take the best clean paper.'
       : 'Last line: tap Clues, then the neighbour with the best clean paper.';
-  if (miss) return 'Not there. Check the direction and the count.';
+  if (miss) return 'Almost. Follow the direction and count the plots.';
   return at === 1
     ? 'Good. Walk the next line: tap where it ends.'
     : 'Tap where this line ends.';
@@ -702,7 +703,8 @@ const Staking = ({
     ...(traceEnd === undefined
       ? []
       : [{ cell: traceEnd, label: trace.length === 1 ? 'START' : 'END' }]),
-    ...(guiding && miss && miss.cell !== traceEnd
+    // Marked only after a second miss, so a first stray tap isn't scolded.
+    ...(guiding && miss && miss.n >= 2 && miss.cell !== traceEnd
       ? [{ cell: miss.cell, label: 'NOT HERE' }]
       : []),
   ];
@@ -1637,11 +1639,13 @@ export const App = () => {
   } | null>(null);
   // First-dig tips. The full guide stays one tap away on the "?" button.
   const [coach, setCoach] = useState(() => !tutorialSeen());
+  // A first visit opens on how a day works, before the practice map.
+  const [introDone, setIntroDone] = useState(false);
 
   /**
- * In Reddit, use Reddit's toast. Elsewhere, toast only errors: successes already
- * show on the card (sign appears, Share turns to Shared).
- */
+   * In Reddit, use Reddit's toast. Elsewhere, toast only errors: successes already
+   * show on the card (sign appears, Share turns to Shared).
+   */
   const notify = (text: string, kind: 'done' | 'error' = 'done') => {
     if (window.parent !== window) {
       try {
@@ -1897,34 +1901,73 @@ export const App = () => {
             pitch
             help={help}
           />
-          <Staking
-            map={state.practiceMap}
-            hint="Stake three plots. Gold in a plot is split between everyone who digs it."
-            // Ground only, unless the riddle itself needs the assay papers.
-            layers={state.practiceMap.assayClue}
-            practice
-            gloss
-            coach={coach}
-            onCoachDone={endCoach}
-            cta="Dig"
-            busy={busy}
-            need={CLAIMS_PER_DAY}
-            signs={[]}
-            survey={null}
-            onFile={(picks) =>
-              run(async () => {
-                setScreen({
-                  at: 'reveal',
-                  reveal: await postPractice(picks),
-                  next: 'stake',
-                  justPractised: true,
-                });
-                endCoach();
-                // A practice riddle that ended on the papers already taught them.
-                if (state.practiceMap?.assayClue) markNewsSeen('assays');
-              })
-            }
-          />
+          {coach && !introDone ? (
+            <>
+              <div className="map-wrap">
+                <MapView
+                  map={state.practiceMap}
+                  layer="ground"
+                  picks={[]}
+                  signs={[]}
+                />
+              </div>
+              <section className="card intro">
+                <p className="big">How a day works</p>
+                <ol className="intro-steps">
+                  <li>
+                    <b>Walk the riddle.</b> It starts at a landmark and ends on
+                    the Mother Lode.
+                  </li>
+                  <li>
+                    <b>Stake two more plots.</b> Gold in a plot is split with
+                    everyone who digs it, so quiet plots pay.
+                  </li>
+                  <li>
+                    <b>Most gold wins.</b> The lode pays each finder 30 at most,
+                    so your two extra picks decide the race.
+                  </li>
+                </ol>
+                <p className="fine">
+                  This first dig is practice on yesterday&rsquo;s map, and every
+                  tap is checked.
+                </p>
+              </section>
+              <footer className="controls">
+                <button className="cta" onClick={() => setIntroDone(true)}>
+                  Let&rsquo;s dig
+                </button>
+              </footer>
+            </>
+          ) : (
+            <Staking
+              map={state.practiceMap}
+              hint="Stake three plots. Gold in a plot is split between everyone who digs it."
+              // Ground only, unless the riddle itself needs the assay papers.
+              layers={state.practiceMap.assayClue}
+              practice
+              gloss
+              coach={coach}
+              onCoachDone={endCoach}
+              cta="Dig"
+              busy={busy}
+              need={CLAIMS_PER_DAY}
+              signs={[]}
+              survey={null}
+              onFile={(picks) =>
+                run(async () => {
+                  setScreen({
+                    at: 'reveal',
+                    reveal: await postPractice(picks),
+                    next: 'stake',
+                    justPractised: true,
+                  });
+                  endCoach();
+                  // A practice riddle that ended on the papers already taught them.
+                  if (state.practiceMap?.assayClue) markNewsSeen('assays');
+                })
+              }
+            />
+          )}
         </>
       )}
 
