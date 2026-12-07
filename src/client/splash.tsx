@@ -75,9 +75,18 @@ export const Splash = () => {
         </p>
         <h1>Claim Jumper</h1>
         {state ? (
-          <p className="pitch tease">
-            &ldquo;{riddleTease(state.map.riddle)}&rdquo;
-          </p>
+          <>
+            <p className="pitch tease">
+              &ldquo;{riddleTease(state.map.riddle)}&rdquo;
+            </p>
+            {/* Someone who has never played sees the rules before they tap. */}
+            {state.me.isNew && state.open && (
+              <p className="pitch rule">
+                Solve the riddle. Stake three plots. Share the gold with whoever
+                digs beside you.
+              </p>
+            )}
+          </>
         ) : (
           <p className="pitch">
             Solve the riddle. Stake three plots. Share the gold with whoever
@@ -88,7 +97,8 @@ export const Splash = () => {
           {label}
         </button>
         {/* Your own stake first, else the town's. */}
-        {state && state.open && (
+        {/* The rules line above takes this line's place for new players. */}
+        {state && state.open && !state.me.isNew && (
           <p className="fine">
             {state.iAmSheriff
               ? 'You’re the Sheriff today: your traps are set. See who walks into them.'
