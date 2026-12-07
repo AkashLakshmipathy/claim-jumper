@@ -1749,6 +1749,9 @@ export const App = () => {
   }
 
   const { map, me } = state;
+  // localStorage starts empty after every upload, so the server's record decides
+  // who is new: once a player has practised or filed, the first-dig tips stay off.
+  const coaching = coach && me.isNew;
   const showYesterday = () =>
     run(async () => {
       // Back to where the player came from. The Sheriff cannot stake today's map.
@@ -1781,13 +1784,15 @@ export const App = () => {
     [
       [
         'assays',
-        true,
+        // The first real day. Tied to the server's day count, not only to this
+        // device, so a new upload's empty storage can't show it to veterans again.
+        me.days === 0,
         'Clues: each plot’s gold on paper. A red blot means forged.',
       ],
       [
         'signs',
-        // From the day a player can plant their own sign once they file.
-        me.days >= SIGNS_AFTER,
+        // On the day a player can plant their own sign once they file.
+        me.days === SIGNS_AFTER,
         state.signs.length > 0
           ? 'Signs. Tap a board to read another player’s sign; they may lie. After you file today, plant your own.'
           : 'Signs. After you file today, plant one on any plot for the next diggers. Truth or lie: your honesty is on record.',
@@ -1902,7 +1907,7 @@ export const App = () => {
             pitch
             help={help}
           />
-          {coach && !introDone ? (
+          {coaching && !introDone ? (
             <>
               <div className="map-wrap">
                 <MapView
@@ -1947,7 +1952,7 @@ export const App = () => {
               layers={state.practiceMap.assayClue}
               practice
               gloss
-              coach={coach}
+              coach={coaching}
               onCoachDone={endCoach}
               cta="Dig"
               busy={busy}
@@ -1997,7 +2002,7 @@ export const App = () => {
             }
             layers
             filers={state.players}
-            coach={coach}
+            coach={coaching}
             onCoachDone={endCoach}
             cta="File claims"
             busy={busy}
