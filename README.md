@@ -205,8 +205,8 @@ a one-line "NEW" hint:
   makes you yesterday's winner, `POST /dev/reset` clears all data.
 - `npm run login`, then `npm run dev`: playtest on Reddit.
 - `npm run deploy`: upload a new version.
-- `npm run launch`: publish for review. **Do not run this during the
-  hackathon**: entries must stay unpublished.
+- The app is uploaded but not published. Entries must stay unpublished
+  during the hackathon, so there is no publish script.
 
 ### Days
 
