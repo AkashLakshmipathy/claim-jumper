@@ -1912,6 +1912,19 @@ html:not(.motion) .card.dug .race {
   }
 }
 
+/* Wider than a phone but still one column (Reddit's expanded view on a
+   desktop, a phone on its side): a full-width map would fill the window and
+   push the riddle and the buttons out of view. Here the map takes the height
+   left over, and its plots stay big enough to tap. */
+@media (min-width: 500px) and (max-width: 759px) {
+  .shell > .map-wrap,
+  .shell:has(.card:not(.ledger)) > .map-wrap {
+    flex: 0 1 min(calc(100vw - 16px), 540px);
+    height: auto;
+    min-height: 250px;
+  }
+}
+
 /* First walk: current line highlighted, walked lines struck, later lines
    faint. The verse never changes size. */
 .verse li.now button {
