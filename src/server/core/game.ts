@@ -713,6 +713,7 @@ export const getReveal = async (
       return {
         ...toReveal(map, result, { picks, haul }, true, counts),
         ...practiceStory(map, result, picks, user.id),
+        shared: (await store.hGet(sharedKey(day), user.id)) !== undefined,
       };
     }
   }
@@ -799,7 +800,9 @@ export const shareResult = async (
   if ((await store.hSetNX(sharedKey(day), user.id, '1')) === 0)
     throw new GameError('You already shared this day.');
   try {
-    await comment(text, day);
+    // A practice dig is a newcomer's hello: it goes in today's thread, where
+    // they are, not under the closed day whose map they practised on.
+    await comment(text, reveal.practice ? dayOf(now) : day);
   } catch (error) {
     // Free the slot so the player can try again.
     await store.hDel(sharedKey(day), [user.id]);

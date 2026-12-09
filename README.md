@@ -169,7 +169,9 @@ a one-line "NEW" hint:
   51 gold so far · 1st of 6 so far. Who's jumping my claims before midnight
   UTC?"); after the split, post an emoji grid of your day with whether you
   held your place ("Jumped from 1st to 2nd by late diggers") and who jumped
-  your claim, by name. A Sheriff posts what their traps caught. The pinned
+  your claim, by name. A Sheriff posts what their traps caught. A new player
+  can post one line about their practice dig, marked as practice, in today's
+  thread. The pinned
   results comment mentions only the day's winner and its Sheriff; everyone
   else is named plainly, and a shared result names a claim jumper plainly
   too, so nobody is pinged by a post they did not ask for.

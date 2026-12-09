@@ -83,9 +83,27 @@ const mark = (reveal: Reveal, cell: number): string => {
   return tier(haulFor(reveal.map.gold, reveal.counts, [cell], reveal.map.lode));
 };
 
+/**
+ * A new player's line about their practice dig. It says it was practice, and
+ * names no plots.
+ */
+const practiceShareText = (reveal: Reveal): string | null => {
+  if (!reveal.myPicks || reveal.myHaul === null) return null;
+  const place =
+    reveal.myRank !== null
+      ? `: would have placed ${ordinal(reveal.myRank)} of ${reveal.field}`
+      : '';
+  const lode = reveal.myPicks.includes(reveal.map.lode);
+  return [
+    `**Claim Jumper · practice dig** · Day ${reveal.day}’s map  `,
+    `⛏ ${reveal.myHaul} gold${place}${lode ? ' · found the Mother Lode ⭐' : ''}  `,
+    'First dig done. Today’s map is next: who’s jumping my claims?',
+  ].join('\n');
+};
+
 /** Markdown comment a player can post about a closed day. Null if they did not dig. */
 export const shareText = (reveal: Reveal): string | null => {
-  if (reveal.practice) return null;
+  if (reveal.practice) return practiceShareText(reveal);
   const badge = reveal.mySheriff;
   if (badge) {
     const best = [...badge.traps].sort((a, b) => b.caught - a.caught)[0];

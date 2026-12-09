@@ -105,6 +105,33 @@ describe('claims', () => {
     ).rejects.toThrow(GameError);
   });
 
+  it('shares a practice dig once, as practice, in today’s thread', async () => {
+    const store = memoryStore();
+    await fileClaim(store, bob, 3, [2, 5, 7], at(3));
+    const dug = await practiceDig(store, ann, [0, 1, 2], at(4));
+    expect(dug.shared).toBe(false);
+    const posted: { text: string; day: number }[] = [];
+    await shareResult(store, ann, 3, at(4), async (text, day) => {
+      posted.push({ text, day });
+    });
+    // Practised on day 3's map, posted under day 4's post.
+    expect(posted[0]?.day).toBe(4);
+    expect(posted[0]?.text).toContain('practice dig');
+    expect(posted[0]?.text).toContain('Day 3’s map');
+    expect(posted[0]?.text).toContain(`${dug.myHaul} gold`);
+    // No plot is named, and no results grid is drawn.
+    expect(posted[0]?.text).not.toMatch(/\b[A-E][1-5]\b|⬜/);
+    expect((await getReveal(store, ann, 3, at(4))).shared).toBe(true);
+    await expect(
+      shareResult(store, ann, 3, at(4), async () => undefined)
+    ).rejects.toThrow(GameError);
+    // A real result still goes to its own day's thread.
+    await shareResult(store, bob, 3, at(4), async (text, day) => {
+      posted.push({ text, day });
+    });
+    expect(posted[1]?.day).toBe(3);
+  });
+
   it('refuses bad picks, logged-out users, and closed days', async () => {
     const store = memoryStore();
     await expect(fileClaim(store, ann, 3, [1, 1, 2], at(3))).rejects.toThrow(

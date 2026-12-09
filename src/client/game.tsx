@@ -1328,8 +1328,11 @@ const RevealView = ({
   const [details, setDetails] = useState(false);
   const { map, counts, myHaul, myRank, myPicks, top, signs } = reveal;
   const sheriff = reveal.mySheriff;
+  // A practice dig can be shared too, by a player Reddit knows.
   const canShare =
-    !reveal.practice && (myHaul !== null || sheriff !== null) && !reveal.shared;
+    (myHaul !== null || sheriff !== null) &&
+    !reveal.shared &&
+    (!reveal.practice || me !== null);
   const next = toNextTitle(gold);
   const foundLode = myPicks?.includes(map.lode) ?? false;
   const shownHaul = useCountUp(
