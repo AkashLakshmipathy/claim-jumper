@@ -513,12 +513,15 @@ const coachTip = (
   return `Ready: tap ${cta}.`;
 };
 
-/** What a free trace asks for next. */
+/**
+ * What a free trace asks for next. On a real day no landmark is ringed and the
+ * riddle never names one plainly, so the first step points at the Key.
+ */
 const traceTip = (corners: number, offLandmark: boolean): string =>
   corners === 0
     ? offLandmark
-      ? 'A riddle always begins at a landmark. Tap one.'
-      : 'Tap the landmark where the riddle begins.'
+      ? 'A riddle begins at a landmark: tap one. Key names each one.'
+      : 'Tap the landmark where the riddle begins. Key names each one.'
     : 'Tap where each line ends. Tap the end again to undo.';
 
 /** Coach line for the checked first walk: next step, a nudge after a miss, the answer after two. */
@@ -1922,7 +1925,7 @@ export const App = () => {
                 <ol className="intro-steps">
                   <li>
                     <b>Walk the riddle.</b> It starts at a landmark and ends on
-                    the Mother Lode.
+                    the Mother Lode. <b>Key</b> names each landmark.
                   </li>
                   <li>
                     <b>Stake two more plots.</b> Gold in a plot is split with
